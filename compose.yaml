@@ -1,0 +1,55 @@
+name: open-dam
+
+services:
+    postgres:
+        image: postgres:18-alpine
+        environment:
+            POSTGRES_USER: ${DB_USERNAME:-open_dam}
+            POSTGRES_PASSWORD: ${DB_PASSWORD:-secret}
+            POSTGRES_DB: ${DB_DATABASE:-open_dam}
+        ports:
+            - '127.0.0.1:${FORWARD_DB_PORT:-5432}:5432'
+        volumes:
+            - postgres:/var/lib/postgresql
+        healthcheck:
+            test: ['CMD', 'pg_isready', '-U', '${DB_USERNAME:-open_dam}', '-d', '${DB_DATABASE:-open_dam}']
+            interval: 5s
+            timeout: 5s
+            retries: 10
+
+    s3:
+        image: rustfs/rustfs:1.0.7
+        environment:
+            RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:-open-dam}
+            RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:-open-dam-secret}
+            RUSTFS_VOLUMES: /data
+            RUSTFS_ADDRESS: ':9000'
+            RUSTFS_CONSOLE_ENABLE: 'true'
+        ports:
+            - '127.0.0.1:${FORWARD_S3_PORT:-9000}:9000'
+            - '127.0.0.1:${FORWARD_S3_CONSOLE_PORT:-9001}:9001'
+        volumes:
+            - s3:/data
+
+    s3-bucket:
+        image: amazon/aws-cli:2.43.5
+        depends_on:
+            - s3
+        environment:
+            AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-open-dam}
+            AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-open-dam-secret}
+            AWS_DEFAULT_REGION: us-east-1
+        entrypoint: ['/bin/sh', '-c']
+        command:
+            - |
+                for attempt in $$(seq 1 30); do
+                    aws --endpoint-url http://s3:9000 s3api head-bucket --bucket ${S3_BUCKET:-open-dam} 2>/dev/null && exit 0
+                    aws --endpoint-url http://s3:9000 s3 mb s3://${S3_BUCKET:-open-dam} && exit 0
+                    sleep 2
+                done
+                exit 1
+        restart: 'no'
+
+volumes:
+    postgres:
+    s3:

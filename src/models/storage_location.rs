@@ -1,0 +1,139 @@
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex, PoisonError};
+
+use laravel::config::filesystems::{LocalDisk, S3Disk};
+use laravel::crypt::Encrypted;
+use laravel::db;
+use laravel::model::{Faker, IntoCreate, create, factory, model};
+use laravel::prelude::*;
+use laravel::storage::{self, Disk};
+use laravel::time::Timestamp;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum Driver {
+    Local,
+    S3,
+}
+
+/// Where a location keeps its files. Local locations use `root`; S3 locations use the rest.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, db::Json)]
+pub struct StorageSettings {
+    #[serde(default)]
+    pub root: Option<String>,
+    #[serde(default)]
+    pub bucket: Option<String>,
+    #[serde(default)]
+    pub region: Option<String>,
+    #[serde(default)]
+    pub endpoint: Option<String>,
+    #[serde(default)]
+    pub path_style: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, db::Json)]
+pub struct S3Credentials {
+    pub access_key_id: String,
+    pub secret_access_key: String,
+}
+
+#[model]
+pub struct StorageLocation {
+    pub id: u64,
+    pub name: String,
+    pub driver: Driver,
+    pub settings: StorageSettings,
+    #[serde(skip)]
+    pub credentials: Option<Encrypted<S3Credentials>>,
+    #[default]
+    pub is_default: bool,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+}
+
+static DISKS: LazyLock<Mutex<HashMap<(u64, i64), Disk>>> = LazyLock::new(Default::default);
+
+impl StorageLocation {
+    pub async fn default_location() -> laravel::Result<Option<StorageLocation>> {
+        StorageLocation::query()
+            .filter(StorageLocation::is_default.eq(true))
+            .first()
+            .await
+    }
+
+    /// The disk this location reads and writes, built once per version of its settings.
+    pub fn disk(&self) -> laravel::Result<Disk> {
+        let key = (self.id, self.updated_at.as_millisecond());
+        let mut disks = DISKS.lock().unwrap_or_else(PoisonError::into_inner);
+
+        if let Some(disk) = disks.get(&key) {
+            return Ok(disk.clone());
+        }
+
+        let disk = self.build_disk()?;
+        disks.retain(|(id, _), _| *id != self.id);
+        disks.insert(key, disk.clone());
+
+        Ok(disk)
+    }
+
+    fn build_disk(&self) -> laravel::Result<Disk> {
+        match self.driver {
+            Driver::Local => {
+                let root = self.settings.root.as_deref().unwrap_or("storage/app/assets");
+                storage::build(LocalDisk::new(root))
+            }
+            Driver::S3 => {
+                let mut disk = S3Disk::new(
+                    self.settings.bucket.clone().unwrap_or_default(),
+                    self.settings.region.clone().unwrap_or_else(|| "us-east-1".to_owned()),
+                );
+                if let Some(credentials) = &self.credentials {
+                    disk = disk.credentials(credentials.access_key_id.clone(), credentials.secret_access_key.clone());
+                }
+                if let Some(endpoint) = self.settings.endpoint.as_deref().filter(|e| !e.is_empty()) {
+                    disk = disk.endpoint(endpoint);
+                }
+                if self.settings.path_style {
+                    disk = disk.path_style();
+                }
+                storage::build(disk)
+            }
+        }
+    }
+
+    /// Makes this location the one new uploads go to.
+    pub async fn make_default(&mut self) -> laravel::Result<()> {
+        laravel::model::update!(StorageLocation::query().filter(StorageLocation::id.ne(self.id)) {
+            is_default: false,
+        })
+        .await?;
+        laravel::model::update!(self { is_default: true }).await?;
+
+        Ok(())
+    }
+}
+
+#[factory(StorageLocation)]
+pub struct StorageLocationFactory;
+
+impl StorageLocationFactory {
+    fn definition(_fake: &mut Faker) -> impl IntoCreate<StorageLocation> {
+        let root = std::env::temp_dir()
+            .join("open-dam-tests")
+            .join(laravel::str::random(16))
+            .to_string_lossy()
+            .into_owned();
+
+        create!(StorageLocation {
+            name: "Local storage",
+            driver: Driver::Local,
+            settings: (StorageSettings {
+                root: Some(root),
+                ..StorageSettings::default()
+            }),
+            is_default: true,
+        })
+    }
+}

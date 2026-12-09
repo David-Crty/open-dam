@@ -1,0 +1,219 @@
+use std::io::Read;
+use std::path::PathBuf;
+
+use laravel::http::UploadedFile;
+use laravel::model::{create, update};
+use laravel::prelude::*;
+use laravel::time::ToSpan;
+use sha2::{Digest, Sha256};
+
+use crate::config::dam::Dam;
+use crate::jobs::AnalyzeAsset;
+use crate::models::{Asset, AssetKind, Derivative, Folder, StorageLocation, User};
+
+/// Stores an uploaded file as a new asset in a folder (or the root) and queues its analysis.
+///
+/// Originals are stored by content hash, so uploading the same file twice keeps one copy.
+pub async fn upload(
+    file: &UploadedFile,
+    folder: Option<&Folder>,
+    uploader: &User,
+    location: &StorageLocation,
+) -> laravel::Result<Asset> {
+    let checksum = checksum(file.path().to_path_buf()).await?;
+    let (mime_type, extension) = detect_type(file);
+    let directory = format!("originals/{}", &checksum[..2]);
+    let name = format!("{checksum}.{extension}");
+
+    let disk = location.disk()?;
+    if disk.missing(&format!("{directory}/{name}")).await? {
+        disk.put_file_as(&directory, file, &name).await?;
+    }
+
+    let filename = match file.client_name() {
+        "" => "upload".to_owned(),
+        name => name.to_owned(),
+    };
+    let asset = create!(Asset {
+        public_id: public_id_for(&filename),
+        folder_id: folder.map(|folder| folder.id),
+        storage_location_id: location.id,
+        uploaded_by: uploader.id,
+        path: format!("{directory}/{name}"),
+        title: title_for(&filename),
+        filename: &filename,
+        kind: AssetKind::from_mime(&mime_type),
+        mime_type: &mime_type,
+        extension: &extension,
+        size: file.size(),
+        checksum: &checksum,
+    })
+    .await?;
+
+    AnalyzeAsset { asset_id: asset.id }.dispatch().await?;
+
+    Ok(asset)
+}
+
+pub async fn trash(asset: &mut Asset) -> laravel::Result<()> {
+    update!(asset {
+        deleted_at: laravel::now()
+    })
+    .await?;
+    Ok(())
+}
+
+pub async fn restore(asset: &mut Asset) -> laravel::Result<()> {
+    let folder_exists = match asset.folder_id {
+        Some(id) => Folder::find(id).await?.is_some(),
+        None => true,
+    };
+
+    let mut update = asset.update().deleted_at(None::<laravel::time::Timestamp>);
+    if !folder_exists {
+        update = update.folder_id(None::<u64>);
+    }
+    update.await?;
+
+    Ok(())
+}
+
+/// Deletes an asset for good, with its renditions and, unless another asset shares it, its file.
+pub async fn purge(asset: Asset) -> laravel::Result<()> {
+    let disk = asset.location().await?.disk()?;
+
+    for derivative in Derivative::query()
+        .filter(Derivative::asset_id.eq(asset.id))
+        .get()
+        .await?
+    {
+        disk.delete(&derivative.path).await?;
+    }
+    disk.delete_directory(&format!("derived/{}", asset.id)).await?;
+
+    let shared = Asset::query()
+        .filter(Asset::id.ne(asset.id))
+        .filter(Asset::storage_location_id.eq(asset.storage_location_id))
+        .filter(Asset::path.eq(&asset.path))
+        .exists()
+        .await?;
+    if !shared {
+        disk.delete(&asset.path).await?;
+    }
+
+    asset.delete().await?;
+
+    Ok(())
+}
+
+/// Purges assets that have been in the trash longer than the retention period.
+pub async fn purge_expired_trash() -> laravel::Result<usize> {
+    let retention = i64::from(Dam::current().trash_retention_days);
+    let cutoff = laravel::now().timestamp() - (retention * 24).hours();
+    let expired = Asset::query().filter(Asset::deleted_at.lt(cutoff)).get().await?;
+    let count = expired.len();
+
+    for asset in expired {
+        purge(asset).await?;
+    }
+
+    Ok(count)
+}
+
+async fn checksum(path: PathBuf) -> laravel::Result<String> {
+    let digest = tokio::task::spawn_blocking(move || -> std::io::Result<String> {
+        let mut file = std::fs::File::open(path)?;
+        let mut hasher = Sha256::new();
+        let mut buffer = vec![0; 64 * 1024];
+        loop {
+            let read = file.read(&mut buffer)?;
+            if read == 0 {
+                break;
+            }
+            hasher.update(&buffer[..read]);
+        }
+        Ok(hex::encode(hasher.finalize()))
+    })
+    .await??;
+
+    Ok(digest)
+}
+
+/// The file's type from its contents, falling back to its name for text formats.
+fn detect_type(file: &UploadedFile) -> (String, String) {
+    if let (Some(mime), Some(extension)) = (file.content_type(), file.extension()) {
+        return (mime.to_owned(), normalize_extension(extension));
+    }
+
+    let extension = file
+        .client_extension()
+        .map(normalize_extension)
+        .filter(|extension| !extension.is_empty() && extension.len() <= 10)
+        .unwrap_or_else(|| "bin".to_owned());
+    let mime = match extension.as_str() {
+        "svg" => "image/svg+xml",
+        "txt" => "text/plain",
+        "csv" => "text/csv",
+        "md" => "text/markdown",
+        "json" => "application/json",
+        "xml" => "application/xml",
+        _ => "application/octet-stream",
+    };
+
+    (mime.to_owned(), extension)
+}
+
+fn normalize_extension(extension: &str) -> String {
+    let extension: String = extension
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .collect::<String>()
+        .to_ascii_lowercase();
+
+    match extension.as_str() {
+        "jpeg" => "jpg".to_owned(),
+        _ => extension,
+    }
+}
+
+fn stem(filename: &str) -> &str {
+    filename.rsplit_once('.').map_or(filename, |(stem, _)| stem)
+}
+
+/// A readable, unguessable public ID such as `summer-campaign-x7k2p9`.
+fn public_id_for(filename: &str) -> String {
+    let mut slug: String = stem(filename).ascii().slug().chars().take(48).collect();
+    slug = slug.trim_matches('-').to_owned();
+    if slug.is_empty() {
+        slug = "asset".to_owned();
+    }
+
+    format!("{slug}-{}", laravel::str::random(8).to_ascii_lowercase())
+}
+
+fn title_for(filename: &str) -> String {
+    let title = stem(filename).replace(['-', '_'], " ");
+    let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
+
+    if title.is_empty() { filename.to_owned() } else { title }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn titles_come_from_file_names() {
+        assert_eq!(
+            title_for("summer_campaign-hero.final.jpg"),
+            "summer campaign hero.final"
+        );
+        assert_eq!(title_for(".jpg"), ".jpg");
+    }
+
+    #[test]
+    fn extensions_are_normalized() {
+        assert_eq!(normalize_extension("JPEG"), "jpg");
+        assert_eq!(normalize_extension("t.x;t"), "txt");
+    }
+}

@@ -1,0 +1,111 @@
+use app::models::{Asset, Derivative, Folder};
+use laravel::model::create;
+use laravel::testing::prelude::*;
+
+#[laravel::test]
+async fn the_trash_lists_trashed_assets(app: Application) -> laravel::Result<()> {
+    let editor = crate::editor().await?;
+    let trashed = create!(Asset::factory().trashed() { title: "Old banner", filename: "old-banner.jpg" }).await?;
+    Asset::factory().create().await?;
+
+    let response = app.get("/trash").acting_as(&editor).await;
+    crate::export_page_fixture(&response, "default");
+    response
+        .assert_inertia()
+        .component("Trash/Index")
+        .has_count("assets.data", 1)
+        .equals("assets.data.0.id", trashed.id);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn restoring_returns_assets_to_their_folder(app: Application) -> laravel::Result<()> {
+    let editor = crate::editor().await?;
+    let folder = Folder::factory().create().await?;
+    let asset = Asset::factory().in_folder(&folder).trashed().create().await?;
+
+    app.post(format!("/trash/{}/restore", asset.id))
+        .acting_as(&editor)
+        .await
+        .assert_redirect();
+
+    let asset = Asset::find_or_fail(asset.id).await?;
+    assert!(asset.deleted_at.is_none());
+    assert_eq!(asset.folder_id, Some(folder.id));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn purging_deletes_the_files_for_good(app: Application) -> laravel::Result<()> {
+    let editor = crate::editor().await?;
+    let location = crate::storage().await?;
+    let asset = crate::upload(&app, &editor, None).await?;
+    app.delete(format!("/assets/{}", asset.id))
+        .acting_as(&editor)
+        .await
+        .assert_redirect();
+
+    app.delete(format!("/trash/{}", asset.id))
+        .acting_as(&editor)
+        .await
+        .assert_redirect();
+
+    app.assert_model_missing(&asset).await;
+    assert!(!location.disk()?.exists(&asset.path).await?);
+    assert!(
+        !Derivative::query()
+            .filter(Derivative::asset_id.eq(asset.id))
+            .exists()
+            .await?
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn purging_keeps_files_another_asset_still_uses(app: Application) -> laravel::Result<()> {
+    let editor = crate::editor().await?;
+    let location = crate::storage().await?;
+    let first = crate::upload(&app, &editor, None).await?;
+    let second = crate::upload(&app, &editor, None).await?;
+    app.delete(format!("/assets/{}", first.id)).acting_as(&editor).await;
+
+    app.delete(format!("/trash/{}", first.id))
+        .acting_as(&editor)
+        .await
+        .assert_redirect();
+
+    assert!(location.disk()?.exists(&second.path).await?);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn active_assets_cannot_be_purged(app: Application) -> laravel::Result<()> {
+    let editor = crate::editor().await?;
+    let asset = Asset::factory().create().await?;
+
+    app.delete(format!("/trash/{}", asset.id))
+        .acting_as(&editor)
+        .await
+        .assert_not_found();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_scheduled_purge_removes_only_expired_trash(app: Application) -> laravel::Result<()> {
+    let old = Asset::factory().trashed().create().await?;
+    app.travel(31.days());
+    let recent = Asset::factory().trashed().create().await?;
+
+    let purged = app::actions::assets::purge_expired_trash().await?;
+
+    assert_eq!(purged, 1);
+    app.assert_model_missing(&old).await;
+    app.assert_model_exists(&recent).await;
+
+    Ok(())
+}

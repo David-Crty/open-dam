@@ -1,0 +1,15 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>You're invited</h1>
+    <p>{{ inviter }} invited you to join {{ app_name }}, where your team keeps its images and files.</p>
+    {{ mail.button("Accept the invitation", url) }}
+    <p>The invitation expires in {{ days }} days.</p>
+{% endblock %}
+
+{% block subcopy %}
+    {% call mail.subcopy() %}
+        If the button doesn't work, paste this link into your browser: {{ url }}
+    {% endcall %}
+{% endblock %}

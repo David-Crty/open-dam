@@ -1,0 +1,128 @@
+# Open DAM
+
+An open-source digital asset management tool: upload images and files, organize them in folders,
+transform images on the fly through their URL, and share them with people outside your team.
+Built with [Laravel for Rust](https://laravel.com/rust/docs), Inertia, React, and shadcn/ui.
+
+## Features
+
+- **Library** — drag-and-drop uploads of any file type, nested folders, tags, titles, alt text,
+  search, batch move and trash, and a trash bin that purges itself after 30 days.
+- **Image analysis** — dimensions, average color, and EXIF data (camera, lens, exposure, GPS) are
+  read after each upload. Identical files are stored once.
+- **On-the-fly transformations** — Cloudinary-style URLs, rendered once and cached on storage.
+- **Presets** — named transformations such as `t_thumbnail`, editable from the UI.
+- **Delivery control** — folders are public or private. Private assets are served only through
+  signed, expiring URLs. Ad-hoc transformations can be required to be signed too.
+- **Sharing** — public links to an asset or a folder, with an optional password, expiry date, and
+  download permission.
+- **Storage** — local disk and any S3-compatible service (AWS S3, Cloudflare R2, MinIO, RustFS),
+  managed from the admin settings with encrypted credentials.
+- **Team** — admin, editor, and viewer roles; email invitations with a copyable link.
+- **REST API** — personal API keys for uploading, listing, updating, and trashing assets.
+
+## Transformation URLs
+
+```
+/media/{transformation}/{public_id}.{format}
+/media/c_fill,w_400,h_300,g_north/summer-hero-x7k2p9q1.webp
+/media/t_thumbnail/summer-hero-x7k2p9q1.jpg
+/media/w_800/e_grayscale/summer-hero-x7k2p9q1.avif
+```
+
+Components separated by `/` are applied in order. The URL's extension picks the output format.
+
+| Parameter | Meaning |
+| --- | --- |
+| `w_400`, `h_300` | Width and height in pixels |
+| `c_scale`, `c_fit`, `c_limit`, `c_fill`, `c_pad`, `c_crop` | Resize mode (`limit` never enlarges) |
+| `g_center`, `g_north`, `g_south_east`, … | Which part to keep when cropping |
+| `ar_16:9` | Aspect ratio, with one or no dimension |
+| `x_10`, `y_20` | Offset for `c_crop` |
+| `dpr_2` | Device pixel ratio, from 0.5 to 4 |
+| `a_90`, `a_180`, `a_270`, `a_hflip`, `a_vflip` | Rotate or flip |
+| `e_grayscale`, `e_negate`, `e_blur:200`, `e_sharpen:100`, `e_brightness:20`, `e_contrast:20` | Effects |
+| `b_rgb:ff0000` | Background for `c_pad` |
+| `q_80`, `q_auto` | Quality for JPEG and AVIF |
+| `f_jpg`, `f_png`, `f_webp`, `f_avif`, `f_gif`, `f_auto` | Output format |
+| `t_name` | A named preset |
+
+`f_auto` serves JPEG for opaque images, and WebP (or PNG) for transparent ones. Image processing uses
+pure-Rust codecs ([image-rs](https://github.com/image-rs/image)), so WebP output is lossless and AVIF
+is never picked automatically, because encoding it is slow. Supported inputs: JPEG, PNG, GIF (first
+frame), WebP, BMP, and TIFF. Other files are stored and delivered as-is.
+
+## Running locally
+
+Requirements: Rust (see `rust-version` in `Cargo.toml`), Node 22+, and Docker.
+
+```sh
+make setup                    # .env and key, services, npm install, migrations
+make dev                      # server, queue worker, and Vite
+```
+
+The `Makefile` also has `up`, `down`, `test`, `test-js`, `lint`, `fmt`, and `fresh` (reset the
+database with demo data). Without make, the same steps are:
+
+```sh
+cp .env.example .env
+cargo run -- key:generate
+docker compose up -d          # Postgres and an S3-compatible server (RustFS)
+npm install
+cargo run -- migrate
+npm run dev                   # server, queue worker, and Vite
+```
+
+Open <http://localhost:8000>. The first visit asks you to create the administrator account.
+If you lose its password, set a new one with `cargo run -- user:password <email>`.
+
+`compose.yaml` publishes Postgres on `FORWARD_DB_PORT` and RustFS on `FORWARD_S3_PORT` (5432 and
+9000 by default), so you can move them if those ports are taken. To try S3 storage, add a location
+in **Settings → Storage** with bucket `open-dam`, endpoint `http://127.0.0.1:9000`, path-style URLs,
+and the `S3_ACCESS_KEY` / `S3_SECRET_KEY` from `.env`.
+
+## Configuration
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `DAM_DEFAULT_VISIBILITY` | `public` | Visibility of new top-level folders and of assets at the root |
+| `DAM_SIGNED_TRANSFORMATIONS` | `false` | Require signed URLs for ad-hoc transformations (presets always work) |
+| `DAM_MAX_UPLOAD_MB` | `100` | Largest upload accepted |
+| `DAM_MAX_DIMENSION` | `5000` | Largest width or height a transformation may produce |
+| `DAM_TRASH_RETENTION_DAYS` | `30` | Days before trashed assets are purged (`dam:purge-trash`, daily) |
+
+Invitation emails go through the configured mailer (`MAIL_MAILER`, `log` by default). The invitation
+link is always shown to the admin as well, so email is optional.
+
+## API
+
+Create a key in **Settings → API keys**. Keys act with their owner's role.
+
+```sh
+curl -H "Authorization: Bearer $KEY" -F file=@photo.jpg -F folder_id=3 -F "tags[]=campaign" \
+  http://localhost:8000/api/v1/assets
+curl -H "Authorization: Bearer $KEY" "http://localhost:8000/api/v1/assets?tag=campaign&per_page=50"
+curl -H "Authorization: Bearer $KEY" -X PATCH -H 'Content-Type: application/json' \
+  -d '{"title":"Hero","tags":["home"]}' http://localhost:8000/api/v1/assets/12
+curl -H "Authorization: Bearer $KEY" -X DELETE http://localhost:8000/api/v1/assets/12
+curl -H "Authorization: Bearer $KEY" http://localhost:8000/api/v1/folders
+```
+
+## Development
+
+```sh
+make test                     # Rust unit and feature tests, against the compose Postgres
+make test-js                  # export page fixtures, then the React tests with coverage
+make lint                     # clippy and the frontend linter
+make fmt
+```
+
+The React tests (Vitest and Testing Library, in `tests/js`) render each page with the props the
+server really sends: the Rust feature tests write them to `tests/js/fixtures` when
+`EXPORT_PAGE_FIXTURES=1` (`make fixtures`). The fixtures are typed with each page's `Props`, so
+`npm run types:check` fails when the backend and a page disagree. Fixtures are generated, not
+committed.
+
+## License
+
+Open DAM is open-source software licensed under the [MIT license](LICENSE.md).

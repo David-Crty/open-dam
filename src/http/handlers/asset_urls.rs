@@ -1,0 +1,38 @@
+use laravel::prelude::*;
+use serde_json::{Value, json};
+
+use crate::models::{Asset, User};
+use crate::support::delivery;
+use crate::support::transformations::Transformation;
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct UrlRequest {
+    #[serde(default)]
+    #[validate(max_length(1000))]
+    transformation: String,
+    #[validate(max_length(10))]
+    extension: Option<String>,
+}
+
+/// Builds a delivery URL for a transformation, signed when the asset or settings need it.
+pub async fn store(
+    _user: Authenticated<User>,
+    asset: Asset,
+    Valid(form): Valid<UrlRequest>,
+) -> laravel::Result<Json<Value>> {
+    laravel::abort_if(asset.deleted_at.is_some(), 404)?;
+
+    let transformation = match Transformation::parse(&form.transformation) {
+        Ok(transformation) => transformation.to_string(),
+        Err(error) => laravel::abort!(422, "{error}"),
+    };
+    let extension = form
+        .extension
+        .map(|extension| extension.to_ascii_lowercase())
+        .filter(|extension| extension.chars().all(|c| c.is_ascii_alphanumeric()))
+        .unwrap_or_else(|| asset.extension.clone());
+    let url = delivery::url(&asset.public_id, &extension, &transformation, asset.visibility().await?);
+
+    Ok(Json(json!({ "url": url, "transformation": transformation })))
+}
