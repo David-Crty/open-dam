@@ -4,6 +4,55 @@ An open-source digital asset management tool: upload images and files, organize 
 transform images on the fly through their URL, and share them with people outside your team.
 Built with [Laravel for Rust](https://laravel.com/rust/docs), Inertia, React, and shadcn/ui.
 
+## Quick start
+
+Save this as `compose.yaml`:
+
+```yaml
+services:
+    open-dam:
+        image: ghcr.io/david-crty/open-dam:latest
+        ports:
+            - '8000:8000'
+        environment:
+            DATABASE_URL: postgres://open_dam:open_dam@postgres/open_dam
+        volumes:
+            - open-dam-storage:/app/storage/app
+        depends_on:
+            postgres:
+                condition: service_healthy
+        restart: unless-stopped
+
+    postgres:
+        image: postgres:18-alpine
+        environment:
+            POSTGRES_USER: open_dam
+            POSTGRES_PASSWORD: open_dam
+            POSTGRES_DB: open_dam
+        volumes:
+            - postgres:/var/lib/postgresql
+        healthcheck:
+            test: ['CMD', 'pg_isready', '-U', 'open_dam']
+            interval: 5s
+            retries: 10
+        restart: unless-stopped
+
+volumes:
+    open-dam-storage:
+    postgres:
+```
+
+Then start it, open <http://localhost:8000>, and create your administrator account:
+
+```sh
+docker compose up -d
+```
+
+The container migrates the database and runs the web server, queue worker, and scheduler. It
+generates its application key on first start and keeps it in the `open-dam-storage` volume, with
+uploaded files. To serve it from another address, set `APP_URL` (for example
+`https://dam.example.com`). See [Docker](#docker) for the other settings.
+
 ## Features
 
 - **Library** — drag-and-drop uploads of any file type, nested folders, tags, titles, alt text,
@@ -80,6 +129,28 @@ If you lose its password, set a new one with `cargo run -- user:password <email>
 9000 by default), so you can move them if those ports are taken. To try S3 storage, add a location
 in **Settings → Storage** with bucket `open-dam`, endpoint `http://127.0.0.1:9000`, path-style URLs,
 and the `S3_ACCESS_KEY` / `S3_SECRET_KEY` from `.env`.
+
+## Docker
+
+Each push to `main` publishes `ghcr.io/david-crty/open-dam:latest` (amd64). One container runs
+everything: it migrates the database, then starts the web server (port 8000), the queue worker,
+and the scheduler. Choose what each container runs with these variables:
+
+| Variable | Default | Runs |
+| --- | --- | --- |
+| `ENABLE_WEB_SERVER` | `true` | The web server |
+| `ENABLE_QUEUE_WORKER` | `true` | The queue worker (image analysis, thumbnails, emails) |
+| `ENABLE_SCHEDULER` | `true` | The scheduler (daily trash purge) |
+| `ENABLE_DATABASE_MIGRATION` | `true` | Migrations before starting, waiting up to a minute for the database |
+
+To scale them separately, run the same image several times: for example web containers with
+`ENABLE_QUEUE_WORKER=false ENABLE_SCHEDULER=false`, and one worker with
+`ENABLE_WEB_SERVER=false ENABLE_DATABASE_MIGRATION=false`. If any process stops, the container
+exits, so keep a restart policy.
+
+In production, set `APP_URL` to the public address and `APP_KEY` yourself (generate one with
+`docker run --rm ghcr.io/david-crty/open-dam:latest key:generate --show`) rather than
+relying on the generated key file. Store assets on S3, or keep the `/app/storage/app` volume.
 
 ## Configuration
 

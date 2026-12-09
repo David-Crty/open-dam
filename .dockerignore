@@ -1,0 +1,17 @@
+/.git
+/.idea
+/.vscode
+/.env
+/.env.*
+!/.env.example
+/target
+/node_modules
+/public/build
+/public/hot
+/storage/app/*
+!/storage/app/.gitignore
+/storage/logs/*.log
+/coverage
+/tests/js/fixtures
+Dockerfile
+.dockerignore

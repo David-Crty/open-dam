@@ -1,3 +1,4 @@
+mod start;
 mod users;
 
 use laravel::console::{Console, command};
