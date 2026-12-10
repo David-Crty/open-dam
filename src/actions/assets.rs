@@ -5,11 +5,11 @@ use laravel::http::UploadedFile;
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::time::ToSpan;
+use laravel::validation::invalid;
 use sha2::{Digest, Sha256};
 
-use crate::config::dam::Dam;
 use crate::jobs::AnalyzeAsset;
-use crate::models::{Asset, AssetKind, Derivative, Folder, StorageLocation, User};
+use crate::models::{Asset, AssetKind, Derivative, Folder, Organization, OrganizationSettings, StorageLocation, User};
 
 /// Stores an uploaded file as a new asset in a folder (or the root) and queues its analysis.
 ///
@@ -20,6 +20,11 @@ pub async fn upload(
     uploader: &User,
     location: &StorageLocation,
 ) -> laravel::Result<Asset> {
+    let settings = OrganizationSettings::of(location.organization_id).await?;
+    if file.size() > settings.max_upload_bytes() {
+        invalid!(file => format!("The file may not be larger than {} MB.", settings.max_upload_mb));
+    }
+
     let checksum = checksum(file.path().to_path_buf()).await?;
     let (mime_type, extension) = detect_type(file);
     let directory = format!("originals/{}", &checksum[..2]);
@@ -107,15 +112,21 @@ pub async fn purge(asset: Asset) -> laravel::Result<()> {
     Ok(())
 }
 
-/// Purges assets that have been in the trash longer than the retention period.
+/// Purges assets that have been in the trash longer than their organization's retention period.
 pub async fn purge_expired_trash() -> laravel::Result<usize> {
-    let retention = i64::from(Dam::current().trash_retention_days);
-    let cutoff = laravel::now().timestamp() - (retention * 24).hours();
-    let expired = Asset::query().filter(Asset::deleted_at.lt(cutoff)).get().await?;
-    let count = expired.len();
+    let mut count = 0;
+    for organization in Organization::query().filter(Organization::is_active()).get().await? {
+        let retention = i64::from(organization.settings.trash_retention_days);
+        let cutoff = laravel::now().timestamp() - (retention * 24).hours();
+        let expired = Asset::query()
+            .filter(Asset::organization_id.eq(organization.id) & Asset::deleted_at.lt(cutoff))
+            .get()
+            .await?;
+        count += expired.len();
 
-    for asset in expired {
-        purge(asset).await?;
+        for asset in expired {
+            purge(asset).await?;
+        }
     }
 
     Ok(count)

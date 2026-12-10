@@ -15,8 +15,7 @@ use laravel::storage;
 use laravel::stream::TryStreamExt;
 use serde::{Deserialize, Serialize};
 
-use crate::config::dam::Dam;
-use crate::models::StorageLocation;
+use crate::models::{InstanceSettings, OrganizationSettings, StorageLocation};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -136,14 +135,14 @@ impl Source {
 
     /// Checks that a URL source points at a public address, so the page explains a refusal up front
     /// rather than showing a broken image. Fetching checks again, since DNS answers can change.
-    pub async fn ensure_reachable(&self) -> Result<(), FetchError> {
-        match self {
-            Source::Url { url } => {
-                let url = source_url(url)?;
-                public_addresses(&url).await.map(drop)
-            }
-            Source::Storage { .. } | Source::S3 { .. } | Source::Local { .. } => Ok(()),
+    pub async fn ensure_reachable(&self) -> laravel::Result<()> {
+        if let Source::Url { url } = self {
+            let url = source_url(url)?;
+            let allow_private = InstanceSettings::current().await?.dynamic_allow_private_urls;
+            public_addresses(&url, allow_private).await?;
         }
+
+        Ok(())
     }
 
     /// The extension the source's name ends with, if any, such as `jpg` for `photos/beach.JPG`.
@@ -162,8 +161,9 @@ impl Source {
     /// the organization it belongs to.
     pub async fn fetch(&self, organization: u64) -> laravel::Result<Vec<u8>> {
         self.check()?;
-        let limit_mb = Dam::current().max_upload_mb;
-        let limit = limit_mb * 1024 * 1024;
+        let instance = InstanceSettings::current().await?;
+        let settings = OrganizationSettings::of(organization).await?;
+        let limit = settings.max_upload_bytes();
 
         let read = match self {
             Source::Storage { location, path } => {
@@ -187,11 +187,13 @@ impl Source {
                 storage::build(disk)?.get_with_limit(key, limit).await
             }
             Source::Local { path } => {
-                storage::build(LocalDisk::new(Dam::current().dynamic_local_root))?
+                storage::build(LocalDisk::new(instance.dynamic_local_root))?
                     .get_with_limit(path, limit)
                     .await
             }
-            Source::Url { url } => return download(url, limit, limit_mb).await,
+            Source::Url { url } => {
+                return download(url, limit, settings.max_upload_mb, instance.dynamic_allow_private_urls).await;
+            }
         };
 
         read.map(|bytes| bytes.to_vec()).map_err(|error| {
@@ -203,9 +205,9 @@ impl Source {
 
 /// Downloads a public URL, connecting only to the public addresses it was checked against, in turn,
 /// and never following redirects, so a URL can't reach the server's own network.
-async fn download(raw: &str, limit: u64, limit_mb: u64) -> laravel::Result<Vec<u8>> {
+async fn download(raw: &str, limit: u64, limit_mb: u64, allow_private: bool) -> laravel::Result<Vec<u8>> {
     let url = source_url(raw)?;
-    let (domain, addresses) = public_addresses(&url).await?;
+    let (domain, addresses) = public_addresses(&url, allow_private).await?;
     let response = client::get(url.as_str())
         .timeout(20.seconds())
         .configure_transport(move |transport| {
@@ -238,8 +240,11 @@ async fn download(raw: &str, limit: u64, limit_mb: u64) -> laravel::Result<Vec<u
 }
 
 /// Resolves a URL's host to the public addresses to connect to, with the domain to pin them to.
-/// `DAM_DYNAMIC_ALLOW_PRIVATE_URLS` accepts private addresses too, for development.
-async fn public_addresses(url: &reqwest::Url) -> Result<(Option<String>, Vec<SocketAddr>), FetchError> {
+/// With `allow_private`, the instance setting for development, private addresses are accepted too.
+async fn public_addresses(
+    url: &reqwest::Url,
+    allow_private: bool,
+) -> Result<(Option<String>, Vec<SocketAddr>), FetchError> {
     let host = url.host_str().unwrap_or_default().to_owned();
     let port = url.port_or_known_default().unwrap_or(443);
     let literal = host
@@ -258,7 +263,6 @@ async fn public_addresses(url: &reqwest::Url) -> Result<(Option<String>, Vec<Soc
     if addresses.is_empty() {
         return Err(FetchError::UnknownHost);
     }
-    let allow_private = Dam::current().dynamic_allow_private_urls;
     if !allow_private && addresses.iter().any(|address| !is_public(address.ip())) {
         return Err(FetchError::PrivateAddress);
     }

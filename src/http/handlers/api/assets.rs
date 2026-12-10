@@ -7,7 +7,7 @@ use laravel::validation::Sometimes;
 use crate::actions;
 use crate::http::handlers::assets::{normalize_tags, upload_location};
 use crate::http::handlers::library::escape_like;
-use crate::http::resources::{AssetResource, Visibilities};
+use crate::http::resources::{AssetResource, AssetResources};
 use crate::models::{Asset, AssetKind, Folder, Organization, Permission, User};
 
 #[laravel::query]
@@ -81,12 +81,9 @@ pub async fn index(
         .paginate(u64::from(filters.per_page))
         .await?
         .with_query_string();
-    let visibilities = Visibilities::of(page.items()).await?;
+    let resources = AssetResources::of(page.items()).await?;
 
-    Ok(Json(page.map(|asset| {
-        let visibility = visibilities.get(&asset);
-        AssetResource::new(asset, visibility)
-    })))
+    Ok(Json(page.map(|asset| resources.make(asset))))
 }
 
 pub async fn show(user: Authenticated<User>, asset: Asset) -> laravel::Result<Json<AssetResource>> {

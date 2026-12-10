@@ -7,8 +7,7 @@ use laravel::storage::Disk;
 use sha2::{Digest, Sha256};
 use tokio::sync::Semaphore;
 
-use crate::config::dam::Dam;
-use crate::models::{Asset, Derivative, Preset};
+use crate::models::{Asset, Derivative, InstanceSettings, Preset};
 use crate::support::imaging::{self, FormatChoice, OutputFormat};
 use crate::support::transformations::{self, Format, InvalidTransformation, Operations, Transformation};
 
@@ -93,7 +92,7 @@ impl Plan {
 
     pub(crate) async fn render(&self, source: Vec<u8>) -> laravel::Result<imaging::Rendition> {
         let (chain, choice, quality) = (self.chain.clone(), self.choice, self.quality);
-        let max_dimension = Dam::current().max_dimension;
+        let max_dimension = InstanceSettings::current().await?.max_dimension;
 
         let permit = RENDER_SLOTS.acquire().await?;
         let rendition =
@@ -156,9 +155,8 @@ pub async fn deliver(
         return Ok(delivery);
     }
 
-    let source = disk
-        .get_with_limit(&asset.path, Dam::current().max_upload_mb * 1024 * 1024)
-        .await?;
+    let limit = InstanceSettings::current().await?.max_upload_bytes();
+    let source = disk.get_with_limit(&asset.path, limit).await?;
     let rendition = plan.render(source.to_vec()).await?;
 
     let path = format!("derived/{}/{}.{}", asset.id, plan.key, rendition.format.extension());

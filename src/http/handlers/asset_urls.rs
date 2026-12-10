@@ -1,7 +1,7 @@
 use laravel::prelude::*;
 use serde_json::{Value, json};
 
-use crate::models::{Asset, Permission, User};
+use crate::models::{Asset, OrganizationSettings, Permission, User};
 use crate::rules::ValidTransformation;
 use crate::support::delivery;
 use crate::support::transformations::Transformation;
@@ -36,6 +36,7 @@ pub async fn store(
         &extension,
         &transformation.to_string(),
         asset.visibility().await?,
+        &OrganizationSettings::of(asset.organization_id).await?,
     );
 
     Ok(Json(json!({

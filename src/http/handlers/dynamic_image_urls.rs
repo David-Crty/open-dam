@@ -3,8 +3,7 @@ use laravel::validation::invalid;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::config::dam::Dam;
-use crate::models::{Organization, Permission, StorageLocation, User};
+use crate::models::{Organization, OrganizationSettings, Permission, StorageLocation, User};
 use crate::rules::ValidTransformation;
 use crate::support::delivery;
 use crate::support::sources::{FetchRequest, Source};
@@ -67,7 +66,7 @@ impl FetchForm {
 
 /// Signs the URLs that fetch a source, untouched and transformed, for the current organization.
 pub async fn store(user: Authenticated<User>, Valid(form): Valid<FetchForm>) -> laravel::Result<Json<Value>> {
-    laravel::abort_unless(Dam::current().dynamic_images, 404)?;
+    laravel::abort_unless(OrganizationSettings::current().await?.dynamic_images, 404)?;
     if form.source == SourceType::Storage && form.path.is_none() {
         invalid!(path => "The path field is required.");
     }

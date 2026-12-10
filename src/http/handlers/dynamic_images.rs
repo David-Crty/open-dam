@@ -2,13 +2,15 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::config::dam::Dam;
-use crate::models::{Driver, Organization, Permission, Preset, StorageLocation, User};
+use crate::models::{
+    Driver, InstanceSettings, Organization, OrganizationSettings, Permission, Preset, StorageLocation, User,
+};
 
 /// The Dynamic Image Transformation page: an image from any source, transformed by URL.
 pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {
     user.authorize(Permission::FetchImages, ()).await?;
-    let dam = Dam::current();
+    let instance = InstanceSettings::current().await?;
+    let settings = OrganizationSettings::current().await?;
 
     let organization_id = Organization::current_id()?;
     let presets = Preset::names_for(organization_id).await?;
@@ -30,8 +32,9 @@ pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {
     Ok(inertia::render(
         "DynamicImages/Index",
         props! {
-            enabled => dam.dynamic_images,
-            local_root => dam.dynamic_local_root,
+            enabled => settings.dynamic_images,
+            allowed => instance.dynamic_images,
+            local_root => instance.dynamic_local_root,
             presets,
             locations,
         },

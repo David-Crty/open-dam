@@ -160,18 +160,30 @@ relying on the generated key file. Store assets on S3, or keep the `/app/storage
 
 ## Configuration
 
-| Variable | Default | Meaning |
+Environment variables only describe the deployment (`APP_URL`, `APP_KEY`, `DATABASE_URL`, the mailer,
+the `ENABLE_*` processes). Everything else is set in the app and saved in the database.
+
+**Settings → Instance** (super admins) applies to the whole server:
+
+| Setting | Default | Meaning |
 | --- | --- | --- |
-| `DAM_DEFAULT_VISIBILITY` | `public` | Visibility of new top-level folders and of assets at the root |
-| `DAM_SIGNED_TRANSFORMATIONS` | `false` | Require signed URLs for ad-hoc transformations (presets always work) |
-| `DAM_MAX_UPLOAD_MB` | `100` | Largest upload accepted |
-| `DAM_MAX_DIMENSION` | `5000` | Largest width or height a transformation may produce |
-| `DAM_TRASH_RETENTION_DAYS` | `30` | Days before trashed assets are purged (`dam:purge-trash`, daily) |
-| `DAM_DYNAMIC_IMAGES` | `false` | Turn on Dynamic Image Transformation: signed `/media/s--…--/fetch/…` URLs that transform images from any S3 bucket the server can read, a public URL, or the local source directory |
-| `DAM_DYNAMIC_IMAGES_PATH` | `dynamic` | Folder of the organization's default storage location where their results are saved |
-| `DAM_DYNAMIC_IMAGES_TTL_DAYS` | `30` | Days a result may go unrequested before it's deleted (`dam:purge-dynamic-images`, daily) |
-| `DAM_DYNAMIC_LOCAL_ROOT` | `storage/app/sources` | The only server directory local sources are read from |
-| `DAM_DYNAMIC_ALLOW_PRIVATE_URLS` | `false` | Let URL sources reach localhost and private networks. Development only: in production it exposes internal services |
+| Largest output | `5000` px | Largest width or height a transformation may produce |
+| Largest file | `100` MB | The most any organization may allow for uploads and fetched images |
+| Allow dynamic images | off | Let organizations turn on Dynamic Image Transformation: signed `/media/s--…--/fetch/…` URLs that transform images from any S3 bucket the server can read, a public URL, or the local source directory |
+| Local source directory | `storage/app/sources` | The only server directory local sources are read from. Every organization can read it |
+| Allow private URLs | off | Let URL sources reach localhost and private networks. Development only: in production it exposes internal services |
+
+**Settings → General** (members with `manage-settings`, admins by default) applies to one organization:
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| Default visibility | public | Visibility of new top-level folders and of assets at the root |
+| Require signed transformations | off | Ad-hoc transformations need signed URLs (presets always work) |
+| Largest upload | `100` MB | Largest upload accepted, within the instance's largest file |
+| Keep trash for | `30` days | Days before trashed assets are purged (`dam:purge-trash`, daily) |
+| Serve dynamic images | off | Turn on Dynamic Image Transformation, once the instance allows it |
+| Dynamic images folder | `dynamic` | Folder of the default storage location where their results are saved |
+| Keep unused results for | `30` days | Days a result may go unrequested before it's deleted (`dam:purge-dynamic-images`, daily) |
 
 Invitation emails go through the configured mailer (`MAIL_MAILER`, `log` by default). The invitation
 link is always shown to the admin as well, so email is optional.
@@ -191,10 +203,10 @@ curl -H "Authorization: Bearer $KEY" -X DELETE http://localhost:8000/api/v1/asse
 curl -H "Authorization: Bearer $KEY" http://localhost:8000/api/v1/folders
 ```
 
-With `DAM_DYNAMIC_IMAGES=true`, a key with the `fetch-images` permission signs Dynamic Image
+Once dynamic images are on, a key with the `fetch-images` permission signs Dynamic Image
 Transformation URLs. The source is `storage` (`location_id` of one of the organization's storage locations, and `path`),
-`s3` (`bucket`, `key`, optional `region` and `endpoint`), `url`, or `local` (`path` under
-`DAM_DYNAMIC_LOCAL_ROOT`):
+`s3` (`bucket`, `key`, optional `region` and `endpoint`), `url`, or `local` (`path` under the
+local source directory):
 
 ```sh
 curl -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \

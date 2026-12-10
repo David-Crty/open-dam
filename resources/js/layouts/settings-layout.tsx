@@ -11,10 +11,12 @@ export default function SettingsLayout({ title, children }: { title: string; chi
     const tabs = [
         { title: 'Profile', href: '/settings/profile', visible: true },
         { title: 'API keys', href: '/settings/api-keys', visible: true },
+        { title: 'General', href: '/settings/general', visible: can?.manage_settings },
         { title: 'Members', href: '/settings/members', visible: can?.manage_members },
         { title: 'Storage', href: '/settings/storage-locations', visible: can?.manage_storage },
         { title: 'Organizations', href: '/settings/organizations', visible: can?.administer },
         { title: 'Roles', href: '/settings/roles', visible: can?.administer },
+        { title: 'Instance', href: '/settings/instance', visible: can?.administer },
     ].filter((tab) => tab.visible);
 
     return (

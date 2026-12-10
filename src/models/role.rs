@@ -49,11 +49,12 @@ pub enum Permission {
     ShareAssets,
     ManageStorage,
     ManageMembers,
+    ManageSettings,
     FetchImages,
 }
 
 impl Permission {
-    pub const ALL: [Permission; 10] = [
+    pub const ALL: [Permission; 11] = [
         Permission::ViewAssets,
         Permission::UploadAssets,
         Permission::EditAssets,
@@ -63,6 +64,7 @@ impl Permission {
         Permission::ShareAssets,
         Permission::ManageStorage,
         Permission::ManageMembers,
+        Permission::ManageSettings,
         Permission::FetchImages,
     ];
 
@@ -78,6 +80,7 @@ impl Permission {
             Permission::FetchImages => "fetch-images",
             Permission::ManageStorage => "manage-storage",
             Permission::ManageMembers => "manage-members",
+            Permission::ManageSettings => "manage-settings",
         }
     }
 
@@ -97,6 +100,7 @@ impl Permission {
             Permission::FetchImages => "Fetch dynamic images",
             Permission::ManageStorage => "Manage storage",
             Permission::ManageMembers => "Manage members",
+            Permission::ManageSettings => "Manage settings",
         }
     }
 
@@ -115,12 +119,16 @@ impl Permission {
             }
             Permission::ManageStorage => "Add, edit, and remove the organization's storage locations.",
             Permission::ManageMembers => "Invite people, change their roles, and remove them.",
+            Permission::ManageSettings => {
+                "Change the organization's settings: default visibility, URL signing, upload size, trash \
+                 retention, and dynamic images."
+            }
         }
     }
 
     fn group(self) -> &'static str {
         match self {
-            Permission::ManageStorage | Permission::ManageMembers => "Administration",
+            Permission::ManageStorage | Permission::ManageMembers | Permission::ManageSettings => "Administration",
             _ => "Library",
         }
     }

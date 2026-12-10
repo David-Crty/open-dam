@@ -4,8 +4,7 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::config::dam::Dam;
-use crate::models::{Folder, Organization, Owned, StorageLocation, User, Visibility};
+use crate::models::{Folder, Organization, OrganizationSettings, Owned, StorageLocation, User, Visibility};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -97,13 +96,14 @@ impl Asset {
 
     /// Whether the asset is delivered publicly, which follows its folder or, at the root, the default.
     pub async fn visibility(&self) -> laravel::Result<Visibility> {
-        let Some(folder_id) = self.folder_id else {
-            return Ok(Dam::current().default_visibility());
+        let folder = match self.folder_id {
+            Some(folder_id) => Folder::find(folder_id).await?,
+            None => None,
         };
 
-        Ok(match Folder::find(folder_id).await? {
+        Ok(match folder {
             Some(folder) => folder.visibility,
-            None => Dam::current().default_visibility(),
+            None => OrganizationSettings::of(self.organization_id).await?.default_visibility,
         })
     }
 

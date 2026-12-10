@@ -132,7 +132,7 @@ describe('dynamic image transformation', () => {
     it('says how to turn the feature on', () => {
         render(disabled, disabledShared);
 
-        expect(screen.getByText('DAM_DYNAMIC_IMAGES=true')).toBeInTheDocument();
+        expect(screen.getByText(/Ask a super admin to allow it/)).toBeInTheDocument();
         expect(screen.queryByLabelText('Bucket')).not.toBeInTheDocument();
     });
 });

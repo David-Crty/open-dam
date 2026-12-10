@@ -4,7 +4,7 @@ use laravel::model::{Faker, IntoCreate, create, factory, model};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 
-use crate::models::{GUARD, User, registrar};
+use crate::models::{GUARD, OrganizationSettings, User, registrar};
 
 /// A separate library, with its own members, storage, folders, assets, presets, and share links.
 #[model]
@@ -13,6 +13,9 @@ pub struct Organization {
     pub name: String,
     #[default]
     pub is_default: bool,
+    /// The settings as saved. `OrganizationSettings::of` gives them within the instance's limits.
+    #[default]
+    pub settings: OrganizationSettings,
     pub deleted_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,

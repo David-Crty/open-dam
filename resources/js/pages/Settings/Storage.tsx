@@ -3,6 +3,7 @@ import { Cloud, HardDrive, Plus } from 'lucide-react';
 import { type FormEvent, type ReactNode, useState } from 'react';
 
 import ConfirmButton from '@/components/confirm-button';
+import Field from '@/components/field';
 import InputError from '@/components/input-error';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -269,27 +270,5 @@ function LocationDialog({ location, trigger }: { location?: Location; trigger: R
                 </form>
             </DialogContent>
         </Dialog>
-    );
-}
-
-function Field({
-    id,
-    label,
-    error,
-    className,
-    children,
-}: {
-    id: string;
-    label: string;
-    error?: string;
-    className?: string;
-    children: ReactNode;
-}) {
-    return (
-        <div className={`flex flex-col gap-2 ${className ?? ''}`}>
-            <Label htmlFor={id}>{label}</Label>
-            {children}
-            <InputError message={error} />
-        </div>
     );
 }

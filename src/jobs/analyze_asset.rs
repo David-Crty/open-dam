@@ -3,8 +3,7 @@ use laravel::queue::{Queueable, job};
 use serde_json::json;
 
 use crate::actions::derivatives::{self, THUMBNAIL};
-use crate::config::dam::Dam;
-use crate::models::Asset;
+use crate::models::{Asset, InstanceSettings};
 use crate::support::imaging;
 use crate::support::transformations::Transformation;
 
@@ -29,7 +28,7 @@ impl AnalyzeAsset {
             return Ok(());
         }
 
-        let limit = Dam::current().max_upload_mb * 1024 * 1024;
+        let limit = InstanceSettings::current().await?.max_upload_bytes();
         let source = asset
             .location()
             .await?

@@ -1,13 +1,24 @@
 use laravel::db::seeder;
-use laravel::model::create;
+use laravel::model::{create, update};
 
 use crate::actions;
-use crate::models::{Folder, Organization, Preset, User, Visibility};
+use crate::models::{Folder, InstanceSettings, Organization, Preset, User, Visibility};
 
 #[seeder(default, without_events)]
 pub async fn database() -> laravel::Result<()> {
-    let organization = Organization::find_or_fail(Organization::DEFAULT_ID).await?;
+    let mut organization = Organization::find_or_fail(Organization::DEFAULT_ID).await?;
     let organization_id = organization.id;
+
+    InstanceSettings {
+        dynamic_images: true,
+        dynamic_allow_private_urls: true,
+        ..InstanceSettings::default()
+    }
+    .save()
+    .await?;
+    let mut settings = organization.settings.clone();
+    settings.dynamic_images = true;
+    update!(organization { settings }).await?;
 
     create!(User::factory().super_admin().admin() {
         name: "Admin",

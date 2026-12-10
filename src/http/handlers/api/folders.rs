@@ -3,8 +3,7 @@ use laravel::model::create;
 use laravel::prelude::*;
 use laravel::validation::invalid;
 
-use crate::config::dam::Dam;
-use crate::models::{Folder, Organization, Permission, User, Visibility};
+use crate::models::{Folder, Organization, OrganizationSettings, Permission, User, Visibility};
 
 #[laravel::input]
 #[validate(authorize(Permission::ManageFolders))]
@@ -36,10 +35,10 @@ pub async fn store(Valid(form): Valid<ApiNewFolder>) -> laravel::Result<Created<
         invalid!(name => "A folder with this name already exists here.");
     }
 
-    let visibility = form
-        .visibility
-        .or(parent.map(|parent| parent.visibility))
-        .unwrap_or_else(|| Dam::current().default_visibility());
+    let visibility = match form.visibility.or(parent.map(|parent| parent.visibility)) {
+        Some(visibility) => visibility,
+        None => OrganizationSettings::current().await?.default_visibility,
+    };
 
     let folder = create!(Folder {
         organization_id,

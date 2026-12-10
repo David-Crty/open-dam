@@ -3,9 +3,8 @@ use laravel::prelude::*;
 use serde::Serialize;
 use serde_json::json;
 
-use crate::config::dam::Dam;
-use crate::http::resources::{AssetResource, Visibilities};
-use crate::models::{Asset, AssetKind, Folder, Organization, Permission, User, Visibility};
+use crate::http::resources::AssetResources;
+use crate::models::{Asset, AssetKind, Folder, Organization, OrganizationSettings, Permission, User, Visibility};
 
 #[laravel::query]
 pub struct LibraryFilters {
@@ -56,11 +55,8 @@ pub async fn index(user: Authenticated<User>, Query(filters): Query<LibraryFilte
         .paginate(48)
         .await?
         .with_query_string();
-    let visibilities = Visibilities::of(page.items()).await?;
-    let assets = page.map(|asset| {
-        let visibility = visibilities.get(&asset);
-        AssetResource::new(asset, visibility)
-    });
+    let resources = AssetResources::of(page.items()).await?;
+    let assets = page.map(|asset| resources.make(asset));
 
     let breadcrumbs = match &folder {
         Some(folder) => folder.ancestry().await?,
@@ -68,7 +64,7 @@ pub async fn index(user: Authenticated<User>, Query(filters): Query<LibraryFilte
     };
     let folders = Folder::children_of(organization_id, folder.as_ref().map(|folder| folder.id)).await?;
     let tree = folder_tree().await?;
-    let dam = Dam::current();
+    let settings = OrganizationSettings::current().await?;
 
     Ok(inertia::render(
         "Library/Index",
@@ -79,8 +75,8 @@ pub async fn index(user: Authenticated<User>, Query(filters): Query<LibraryFilte
             tree,
             assets,
             filters => json!({ "q": filters.q, "kind": filters.kind, "tag": filters.tag }),
-            default_visibility => dam.default_visibility(),
-            max_upload_mb => dam.max_upload_mb,
+            default_visibility => settings.default_visibility,
+            max_upload_mb => settings.max_upload_mb,
         },
     ))
 }

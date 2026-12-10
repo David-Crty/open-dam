@@ -1,8 +1,7 @@
 use std::io::Cursor;
 
 use app::actions::dynamic_images;
-use app::config::dam::Dam;
-use app::models::{DynamicRendition, Organization, Preset, StorageLocation};
+use app::models::{DynamicRendition, InstanceSettings, Organization, Preset, StorageLocation};
 use app::support::delivery;
 use app::support::sources::{FetchRequest, Source};
 use laravel::config::filesystems::LocalDisk;
@@ -12,29 +11,19 @@ use laravel::storage;
 use laravel::testing::prelude::*;
 use serde_json::Value;
 
-fn enabled() -> Application {
+/// Turns Dynamic Image Transformation on for the server and the default organization, reading local
+/// sources from a fresh directory.
+async fn enable() -> laravel::Result<()> {
     let root = std::env::temp_dir()
         .join("open-dam-tests")
         .join(laravel::str::random(16));
+    crate::configure_instance(|settings| {
+        settings.dynamic_images = true;
+        settings.dynamic_local_root = root.to_string_lossy().into_owned();
+    })
+    .await?;
 
-    app::testing::configure()
-        .with_env("DAM_DYNAMIC_IMAGES", "true")
-        .with_env("DAM_DYNAMIC_ALLOW_PRIVATE_URLS", "false")
-        .with_env("DAM_DYNAMIC_LOCAL_ROOT", root.to_str().unwrap())
-        .create()
-}
-
-fn private_urls_allowed() -> Application {
-    app::testing::configure()
-        .with_env("DAM_DYNAMIC_IMAGES", "true")
-        .with_env("DAM_DYNAMIC_ALLOW_PRIVATE_URLS", "true")
-        .create()
-}
-
-fn disabled() -> Application {
-    app::testing::configure()
-        .with_env("DAM_DYNAMIC_IMAGES", "false")
-        .create()
+    crate::configure_organization(Organization::DEFAULT_ID, |settings| settings.dynamic_images = true).await
 }
 
 fn png(width: u32, height: u32) -> Vec<u8> {
@@ -47,7 +36,7 @@ fn png(width: u32, height: u32) -> Vec<u8> {
 
 /// Puts a 640×480 PNG at `products/shoe.png` in the local source directory.
 async fn local_image() -> laravel::Result<()> {
-    storage::build(LocalDisk::new(Dam::current().dynamic_local_root))?
+    storage::build(LocalDisk::new(InstanceSettings::current().await?.dynamic_local_root))?
         .put("products/shoe.png", png(640, 480))
         .await
 }
@@ -73,8 +62,9 @@ async fn saved_image(rendition: &DynamicRendition) -> laravel::Result<image::Dyn
     Ok(image::load_from_memory(&bytes).expect("the output is an image"))
 }
 
-#[laravel::test(app = enabled)]
+#[laravel::test]
 async fn local_images_are_transformed_once_and_saved(app: Application) -> laravel::Result<()> {
+    enable().await?;
     let location = crate::storage().await?;
     local_image().await?;
 
@@ -105,8 +95,9 @@ async fn local_images_are_transformed_once_and_saved(app: Application) -> larave
     Ok(())
 }
 
-#[laravel::test(app = enabled)]
+#[laravel::test]
 async fn a_fixed_format_names_the_url_and_the_output(app: Application) -> laravel::Result<()> {
+    enable().await?;
     crate::storage().await?;
     local_image().await?;
 
@@ -125,8 +116,9 @@ async fn a_fixed_format_names_the_url_and_the_output(app: Application) -> larave
     Ok(())
 }
 
-#[laravel::test(app = enabled)]
+#[laravel::test]
 async fn untouched_sources_pass_through_without_being_saved(app: Application) -> laravel::Result<()> {
+    enable().await?;
     crate::storage().await?;
     local_image().await?;
 
@@ -141,8 +133,9 @@ async fn untouched_sources_pass_through_without_being_saved(app: Application) ->
     Ok(())
 }
 
-#[laravel::test(app = enabled)]
+#[laravel::test]
 async fn presets_come_from_the_organization_that_built_the_url(app: Application) -> laravel::Result<()> {
+    enable().await?;
     crate::storage().await?;
     local_image().await?;
     create!(Preset::factory() {
@@ -165,8 +158,9 @@ async fn presets_come_from_the_organization_that_built_the_url(app: Application)
     Ok(())
 }
 
-#[laravel::test(app = enabled)]
+#[laravel::test]
 async fn storage_locations_are_read_with_their_saved_connection(app: Application) -> laravel::Result<()> {
+    enable().await?;
     let location = crate::storage().await?;
     location.disk()?.put("brand/logo.png", png(400, 400)).await?;
 
@@ -189,8 +183,9 @@ async fn storage_locations_are_read_with_their_saved_connection(app: Application
     Ok(())
 }
 
-#[laravel::test(app = enabled)]
+#[laravel::test]
 async fn other_organizations_storage_is_out_of_reach(app: Application) -> laravel::Result<()> {
+    enable().await?;
     let editor = crate::editor().await?;
     crate::storage().await?;
     let elsewhere = Organization::factory().create().await?;
@@ -229,8 +224,9 @@ async fn other_organizations_storage_is_out_of_reach(app: Application) -> larave
     Ok(())
 }
 
-#[laravel::test(app = enabled)]
+#[laravel::test]
 async fn fetch_urls_only_work_signed(app: Application) -> laravel::Result<()> {
+    enable().await?;
     crate::storage().await?;
     local_image().await?;
     let (url, _) = urls(
@@ -246,8 +242,9 @@ async fn fetch_urls_only_work_signed(app: Application) -> laravel::Result<()> {
     Ok(())
 }
 
-#[laravel::test(app = enabled)]
+#[laravel::test]
 async fn public_urls_are_fetched(app: Application) -> laravel::Result<()> {
+    enable().await?;
     crate::storage().await?;
     let http = client::fake()
         .with("203.0.113.10/hero.png", client::response().body(png(300, 200)))
@@ -277,8 +274,9 @@ async fn public_urls_are_fetched(app: Application) -> laravel::Result<()> {
     Ok(())
 }
 
-#[laravel::test(app = enabled)]
+#[laravel::test]
 async fn private_addresses_are_never_fetched(app: Application) -> laravel::Result<()> {
+    enable().await?;
     let editor = crate::editor().await?;
     crate::storage().await?;
     let http = client::fake();
@@ -318,8 +316,10 @@ async fn private_addresses_are_never_fetched(app: Application) -> laravel::Resul
     Ok(())
 }
 
-#[laravel::test(app = private_urls_allowed)]
+#[laravel::test]
 async fn development_can_allow_private_urls(app: Application) -> laravel::Result<()> {
+    enable().await?;
+    crate::configure_instance(|settings| settings.dynamic_allow_private_urls = true).await?;
     crate::storage().await?;
     let http = client::fake().with("127.0.0.1:8000/media/hero.png", client::response().body(png(300, 200)));
 
@@ -335,8 +335,9 @@ async fn development_can_allow_private_urls(app: Application) -> laravel::Result
     Ok(())
 }
 
-#[laravel::test(app = enabled)]
+#[laravel::test]
 async fn missing_sources_are_not_found(app: Application) -> laravel::Result<()> {
+    enable().await?;
     crate::storage().await?;
 
     let (url, _) = urls(
@@ -351,8 +352,9 @@ async fn missing_sources_are_not_found(app: Application) -> laravel::Result<()> 
     Ok(())
 }
 
-#[laravel::test(app = enabled)]
+#[laravel::test]
 async fn sources_are_checked_before_urls_are_signed(app: Application) -> laravel::Result<()> {
+    enable().await?;
     let editor = crate::editor().await?;
 
     app.post("/dynamic-images/urls")
@@ -391,8 +393,9 @@ async fn sources_are_checked_before_urls_are_signed(app: Application) -> laravel
     Ok(())
 }
 
-#[laravel::test(app = enabled)]
+#[laravel::test]
 async fn viewers_cannot_build_fetch_urls(app: Application) -> laravel::Result<()> {
+    enable().await?;
     let viewer = crate::viewer().await?;
 
     app.post("/dynamic-images/urls")
@@ -405,8 +408,9 @@ async fn viewers_cannot_build_fetch_urls(app: Application) -> laravel::Result<()
     Ok(())
 }
 
-#[laravel::test(app = enabled)]
+#[laravel::test]
 async fn api_keys_build_fetch_urls(app: Application) -> laravel::Result<()> {
+    enable().await?;
     let editor = crate::editor().await?;
     let token = crate::api::key_for(&editor).await?;
 
@@ -423,7 +427,7 @@ async fn api_keys_build_fetch_urls(app: Application) -> laravel::Result<()> {
     Ok(())
 }
 
-#[laravel::test(app = disabled)]
+#[laravel::test]
 async fn the_feature_is_off_unless_enabled(app: Application) -> laravel::Result<()> {
     let editor = crate::editor().await?;
 
@@ -446,8 +450,37 @@ async fn the_feature_is_off_unless_enabled(app: Application) -> laravel::Result<
     Ok(())
 }
 
-#[laravel::test(app = enabled)]
+#[laravel::test]
+async fn organizations_turn_the_feature_on_once_the_instance_allows_it(app: Application) -> laravel::Result<()> {
+    let editor = crate::editor().await?;
+    crate::storage().await?;
+    enable().await?;
+    local_image().await?;
+    let (url, _) = urls(
+        &app,
+        json!({ "source": "local", "path": "products/shoe.png", "transformation": "w_10" }),
+    )
+    .await?;
+
+    crate::configure_organization(Organization::DEFAULT_ID, |settings| settings.dynamic_images = false).await?;
+    app.get(&url).await.assert_not_found();
+    app.get("/dynamic-images")
+        .acting_as(&editor)
+        .await
+        .assert_inertia()
+        .equals("enabled", false)
+        .equals("allowed", true);
+
+    crate::configure_organization(Organization::DEFAULT_ID, |settings| settings.dynamic_images = true).await?;
+    crate::configure_instance(|settings| settings.dynamic_images = false).await?;
+    app.get(&url).await.assert_not_found();
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn the_page_offers_the_organizations_presets(app: Application) -> laravel::Result<()> {
+    enable().await?;
     let editor = crate::editor().await?;
     create!(Preset::factory() { name: "thumbnail" }).await?;
 
@@ -468,8 +501,9 @@ async fn the_page_offers_the_organizations_presets(app: Application) -> laravel:
     Ok(())
 }
 
-#[laravel::test(app = enabled)]
+#[laravel::test]
 async fn outputs_nobody_requested_lately_are_purged(app: Application) -> laravel::Result<()> {
+    enable().await?;
     let location = crate::storage().await?;
     local_image().await?;
     for width in [100, 200] {

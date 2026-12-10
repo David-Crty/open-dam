@@ -1,12 +1,13 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
+use laravel::http::middleware::LimitUploads;
 use laravel::prelude::*;
 use laravel::routing::resource;
 
 use crate::http::handlers::{
     api_keys, asset_batches, asset_restorations, asset_urls, assets, current_organization, dynamic_image_urls,
-    dynamic_images, folders, invitation_acceptances, invitations, library, members, organizations,
-    parsed_transformations, passwords, presets, profile, roles, sessions, setup, share_links, share_unlocks, shared,
-    shared_downloads, storage_locations, trash,
+    dynamic_images, folders, instance_settings, invitation_acceptances, invitations, library, members,
+    organization_settings, organizations, parsed_transformations, passwords, presets, profile, roles, sessions, setup,
+    share_links, share_unlocks, shared, shared_downloads, storage_locations, trash,
 };
 
 pub fn routes(route: &mut Router) {
@@ -31,7 +32,7 @@ pub fn routes(route: &mut Router) {
         route.get("/library", library::index);
         resource!(folders::{store, update, destroy});
         resource!(assets::{show, update, destroy});
-        route.post("/assets", assets::store);
+        route.post("/assets", assets::store).middleware(LimitUploads::none());
         route.post("/assets/{asset}/urls", asset_urls::store);
         route.patch("/asset-batch", asset_batches::update);
         route.delete("/asset-batch", asset_batches::destroy);
@@ -56,11 +57,15 @@ pub fn routes(route: &mut Router) {
             route.delete("/members/{user}", members::destroy);
             resource!(invitations::{store, destroy});
             resource!(storage_locations::{index, store, update, destroy});
+            route.get("/general", organization_settings::show);
+            route.put("/general", organization_settings::update);
             resource!(organizations::{index, store, update, destroy});
             route.get("/roles", roles::index);
             route.post("/roles", roles::store);
             route.put("/roles/{role}", roles::update);
             route.delete("/roles/{role}", roles::destroy);
+            route.get("/instance", instance_settings::show);
+            route.put("/instance", instance_settings::update);
         });
     });
 

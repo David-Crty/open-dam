@@ -1,4 +1,4 @@
-use app::models::{Asset, AssetKind, Derivative, Folder, Preset, ShareLink};
+use app::models::{Asset, AssetKind, Derivative, Folder, Organization, Preset, ShareLink};
 use laravel::http::client::Attachment;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -78,6 +78,23 @@ async fn viewers_cannot_upload(app: Application) -> laravel::Result<()> {
         .attach("file", Attachment::fake_image("photo.png", 10, 10))
         .await
         .assert_forbidden();
+    app.assert_database_empty("assets").await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn uploads_over_the_organizations_limit_are_refused(app: Application) -> laravel::Result<()> {
+    let editor = crate::editor().await?;
+    crate::storage().await?;
+    crate::configure_organization(Organization::DEFAULT_ID, |settings| settings.max_upload_mb = 1).await?;
+
+    app.post("/assets")
+        .acting_as(&editor)
+        .header("accept", "application/json")
+        .attach("file", Attachment::from_data(vec![0; 1024 * 1024 + 1], "large.bin"))
+        .await
+        .assert_invalid(&["file"]);
     app.assert_database_empty("assets").await;
 
     Ok(())

@@ -1,3 +1,4 @@
+import { Link, usePage } from '@inertiajs/react';
 import { Power } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 
@@ -10,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { type TransformationUrl, useTransformationUrl } from '@/hooks/use-transformation-url';
 import AppLayout from '@/layouts/app-layout';
 import { type Step, toTransformationString } from '@/lib/transformations';
+import type { SharedProps } from '@/types';
 
 interface Location {
     id: number;
@@ -18,7 +20,10 @@ interface Location {
 }
 
 export interface Props {
+    /** Whether this organization serves dynamic images, which needs the instance to allow them. */
     enabled: boolean;
+    /** Whether the instance lets organizations turn dynamic images on. */
+    allowed: boolean;
     /** The server directory local sources are read from. */
     local_root: string;
     /** The names of the organization's presets. */
@@ -65,7 +70,7 @@ function sourceBody(fields: SourceFields): Record<string, string | number> | nul
     return path ? { source, path } : null;
 }
 
-export default function DynamicImagesIndex({ enabled, local_root, presets, locations }: Props) {
+export default function DynamicImagesIndex({ enabled, allowed, local_root, presets, locations }: Props) {
     return (
         <AppLayout header={<h1 className="text-sm font-medium">Dynamic images</h1>}>
             <div>
@@ -81,12 +86,42 @@ export default function DynamicImagesIndex({ enabled, local_root, presets, locat
                 <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed p-12 text-center">
                     <Power className="size-8 text-muted-foreground" />
                     <p className="max-w-md text-sm text-muted-foreground">
-                        Dynamic Image Transformation is turned off on this server. Set{' '}
-                        <code className="text-xs">DAM_DYNAMIC_IMAGES=true</code> to turn it on.
+                        <TurnOnHint allowed={allowed} />
                     </p>
                 </div>
             )}
         </AppLayout>
+    );
+}
+
+/** Who can turn the feature on, linking to the settings page when that's the current user. */
+function TurnOnHint({ allowed }: { allowed: boolean }) {
+    const can = usePage<SharedProps>().props.auth?.can;
+
+    if (!allowed) {
+        return can?.administer ? (
+            <>
+                Dynamic Image Transformation isn't allowed on this server.{' '}
+                <Link href="/settings/instance" className="underline">
+                    Allow it in the instance settings
+                </Link>
+                , then turn it on for this organization.
+            </>
+        ) : (
+            "Dynamic Image Transformation isn't allowed on this server. Ask a super admin to allow it."
+        );
+    }
+
+    return can?.manage_settings ? (
+        <>
+            Dynamic Image Transformation is off for this organization.{' '}
+            <Link href="/settings/general" className="underline">
+                Turn it on in the general settings
+            </Link>
+            .
+        </>
+    ) : (
+        'Dynamic Image Transformation is off for this organization. Ask an administrator to turn it on.'
     );
 }
 

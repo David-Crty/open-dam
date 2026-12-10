@@ -3,7 +3,7 @@ use laravel::model::update;
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::http::resources::{AssetResource, Visibilities};
+use crate::http::resources::{AssetResource, AssetResources};
 use crate::models::{Asset, Folder, ShareLink};
 
 #[laravel::query]
@@ -61,11 +61,8 @@ pub async fn show(
         .paginate(60)
         .await?
         .with_query_string();
-    let visibilities = Visibilities::of(page.items()).await?;
-    let assets = page.map(|asset| {
-        let visibility = visibilities.get(&asset);
-        AssetResource::new(asset, visibility)
-    });
+    let resources = AssetResources::of(page.items()).await?;
+    let assets = page.map(|asset| resources.make(asset));
 
     Ok(inertia::render(
         "Shared/Folder",

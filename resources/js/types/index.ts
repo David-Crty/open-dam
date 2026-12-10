@@ -11,6 +11,7 @@ export type Permission =
     | 'share-assets'
     | 'manage-storage'
     | 'manage-members'
+    | 'manage-settings'
     | 'fetch-images';
 
 /** What the user may do in the current organization (`administer` is for super admins). */
@@ -25,6 +26,7 @@ export type Abilities = Record<
     | 'fetch_images'
     | 'manage_storage'
     | 'manage_members'
+    | 'manage_settings'
     | 'administer',
     boolean
 >;

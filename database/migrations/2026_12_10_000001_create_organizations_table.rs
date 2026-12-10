@@ -6,6 +6,7 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.id();
             table.string("name");
             table.boolean("is_default").default(false);
+            table.jsonb("settings").default("{}");
             table.soft_deletes();
             table.timestamps();
         })

@@ -1,13 +1,7 @@
-use app::models::{Asset, Derivative, Folder, Organization, Preset};
+use app::models::{Asset, Derivative, Folder, Organization, OrganizationSettings, Preset, Visibility};
 use app::support::delivery;
 use laravel::model::create;
 use laravel::testing::prelude::*;
-
-fn signed_transformations() -> Application {
-    app::testing::configure()
-        .with_env("DAM_SIGNED_TRANSFORMATIONS", "true")
-        .create()
-}
 
 /// Reads the newest rendition of an asset back from storage.
 async fn latest_rendition(asset: &Asset) -> laravel::Result<image::DynamicImage> {
@@ -20,12 +14,6 @@ async fn latest_rendition(asset: &Asset) -> laravel::Result<image::DynamicImage>
     let bytes = asset.location().await?.disk()?.get(&derivative.path).await?;
 
     Ok(image::load_from_memory(&bytes).expect("the rendition is an image"))
-}
-
-fn private_by_default() -> Application {
-    app::testing::configure()
-        .with_env("DAM_DEFAULT_VISIBILITY", "private")
-        .create()
 }
 
 #[laravel::test]
@@ -175,7 +163,13 @@ async fn private_assets_need_a_signed_url(app: Application) -> laravel::Result<(
         .await
         .assert_not_found();
 
-    let signed = delivery::url(&asset.public_id, "png", "w_10", visibility);
+    let signed = delivery::url(
+        &asset.public_id,
+        "png",
+        "w_10",
+        visibility,
+        &OrganizationSettings::default(),
+    );
     let path = signed
         .split_once("/media/")
         .map(|(_, path)| format!("/media/{path}"))
@@ -197,7 +191,13 @@ async fn signed_urls_expire(app: Application) -> laravel::Result<()> {
     crate::storage().await?;
     let folder = Folder::factory().private().create().await?;
     let asset = crate::upload(&app, &editor, Some(&folder)).await?;
-    let signed = delivery::url(&asset.public_id, "png", "", asset.visibility().await?);
+    let signed = delivery::url(
+        &asset.public_id,
+        "png",
+        "",
+        asset.visibility().await?,
+        &OrganizationSettings::default(),
+    );
     let path = signed
         .split_once("/media/")
         .map(|(_, path)| format!("/media/{path}"))
@@ -210,8 +210,12 @@ async fn signed_urls_expire(app: Application) -> laravel::Result<()> {
     Ok(())
 }
 
-#[laravel::test(app = private_by_default)]
+#[laravel::test]
 async fn root_assets_follow_the_default_visibility(app: Application) -> laravel::Result<()> {
+    crate::configure_organization(Organization::DEFAULT_ID, |settings| {
+        settings.default_visibility = Visibility::Private;
+    })
+    .await?;
     let asset = Asset::factory().create().await?;
 
     app.get(format!("/media/{}.jpg", asset.public_id))
@@ -221,8 +225,12 @@ async fn root_assets_follow_the_default_visibility(app: Application) -> laravel:
     Ok(())
 }
 
-#[laravel::test(app = signed_transformations)]
+#[laravel::test]
 async fn signed_mode_requires_signatures_except_for_presets(app: Application) -> laravel::Result<()> {
+    crate::configure_organization(Organization::DEFAULT_ID, |settings| {
+        settings.signed_transformations = true
+    })
+    .await?;
     let editor = crate::editor().await?;
     crate::storage().await?;
     let asset = crate::upload(&app, &editor, None).await?;

@@ -10,8 +10,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
 
-use crate::config::dam::Dam;
-use crate::models::Visibility;
+use crate::models::{OrganizationSettings, Visibility};
 use crate::support::sources::FetchRequest;
 use crate::support::transformations::Transformation;
 
@@ -164,9 +163,15 @@ pub fn daily_expiry() -> i64 {
     (now / SECONDS_PER_DAY + 2) * SECONDS_PER_DAY
 }
 
-/// Builds the delivery URL for an asset, signing it when its visibility or the settings require.
-pub fn url(public_id: &str, extension: &str, transformation: &str, visibility: Visibility) -> String {
-    let dam = Dam::current();
+/// Builds the delivery URL for an asset, signing it when its visibility or its organization's settings
+/// require.
+pub fn url(
+    public_id: &str,
+    extension: &str,
+    transformation: &str,
+    visibility: Visibility,
+    settings: &OrganizationSettings,
+) -> String {
     let subject = subject(transformation, public_id, Some(extension));
     let base = media_base();
 
@@ -178,7 +183,7 @@ pub fn url(public_id: &str, extension: &str, transformation: &str, visibility: V
         );
     }
 
-    if needs_signature(transformation, &dam) {
+    if needs_signature(transformation, settings) {
         return format!("{base}/s--{}--/{subject}", sign(&subject, None));
     }
 
@@ -194,8 +199,9 @@ pub fn fetch_url(request: &FetchRequest, transformation: &str, extension: Option
 }
 
 /// Whether a public URL with this transformation must be signed.
-pub fn needs_signature(transformation: &str, dam: &Dam) -> bool {
-    dam.signed_transformations && Transformation::parse(transformation).is_ok_and(|parsed| !parsed.is_presets_only())
+pub fn needs_signature(transformation: &str, settings: &OrganizationSettings) -> bool {
+    settings.signed_transformations
+        && Transformation::parse(transformation).is_ok_and(|parsed| !parsed.is_presets_only())
 }
 
 #[cfg(test)]

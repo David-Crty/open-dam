@@ -4,9 +4,8 @@ use laravel::prelude::*;
 use laravel::validation::{Sometimes, invalid};
 
 use crate::actions;
-use crate::config::dam::Dam;
 use crate::http::handlers::library;
-use crate::models::{Folder, Organization, Permission, User, Visibility};
+use crate::models::{Folder, Organization, OrganizationSettings, Permission, User, Visibility};
 
 #[laravel::input]
 #[validate(authorize(Permission::ManageFolders))]
@@ -36,10 +35,11 @@ pub async fn store(Valid(form): Valid<NewFolder>) -> laravel::Result<Redirect> {
         invalid!(name => "A folder with this name already exists here.");
     }
 
-    let visibility = form.visibility.unwrap_or_else(|| match &parent {
-        Some(parent) => parent.visibility,
-        None => Dam::current().default_visibility(),
-    });
+    let visibility = match (form.visibility, &parent) {
+        (Some(visibility), _) => visibility,
+        (None, Some(parent)) => parent.visibility,
+        (None, None) => OrganizationSettings::current().await?.default_visibility,
+    };
 
     let folder = create!(Folder {
         organization_id,

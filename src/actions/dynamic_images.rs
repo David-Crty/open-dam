@@ -4,8 +4,7 @@ use laravel::prelude::*;
 use sha2::{Digest, Sha256};
 
 use crate::actions::derivatives::{Delivery, DeliveryError, Plan};
-use crate::config::dam::Dam;
-use crate::models::{DynamicRendition, StorageLocation};
+use crate::models::{DynamicRendition, Organization, OrganizationSettings, StorageLocation};
 use crate::support::sources::FetchRequest;
 use crate::support::transformations::{Format, Transformation};
 
@@ -56,7 +55,8 @@ pub async fn deliver(
         .ok_or(NoStorage)?;
     let rendition = plan.render(request.fetch().await?).await?;
     let format = rendition.format.extension();
-    let directory = Dam::current().dynamic_images_path.trim_matches('/').to_owned();
+    let settings = OrganizationSettings::of(request.organization).await?;
+    let directory = settings.dynamic_images_path.trim_matches('/');
     let path = format!("{directory}/{}/{key}.{format}", &key[..2]);
     location.disk()?.put(&path, rendition.bytes.as_slice()).await?;
 
@@ -109,21 +109,24 @@ async fn saved(plan: &Plan, organization_id: u64, key: &str) -> laravel::Result<
     Ok(Some(delivery))
 }
 
-/// Deletes the dynamic images nobody requested within the retention period. A later request
-/// renders them again.
+/// Deletes the dynamic images nobody requested within their organization's retention period. A
+/// later request renders them again.
 pub async fn purge_unused() -> laravel::Result<usize> {
-    let retention = i64::from(Dam::current().dynamic_images_ttl_days);
-    let cutoff = laravel::now().timestamp() - (retention * 24).hours();
-    let unused = DynamicRendition::query()
-        .filter(DynamicRendition::last_used_at.lt(cutoff))
-        .with(DynamicRendition::storage_location)
-        .get()
-        .await?;
-    let count = unused.len();
+    let mut count = 0;
+    for organization in Organization::query().filter(Organization::is_active()).get().await? {
+        let retention = i64::from(organization.settings.dynamic_images_ttl_days);
+        let cutoff = laravel::now().timestamp() - (retention * 24).hours();
+        let unused = DynamicRendition::query()
+            .filter(DynamicRendition::organization_id.eq(organization.id) & DynamicRendition::last_used_at.lt(cutoff))
+            .with(DynamicRendition::storage_location)
+            .get()
+            .await?;
+        count += unused.len();
 
-    for rendition in unused {
-        rendition.storage_location.disk()?.delete(&rendition.path).await?;
-        rendition.delete().await?;
+        for rendition in unused {
+            rendition.storage_location.disk()?.delete(&rendition.path).await?;
+            rendition.delete().await?;
+        }
     }
 
     Ok(count)

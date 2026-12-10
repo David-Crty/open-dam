@@ -1,13 +1,12 @@
 //! The JSON shapes the pages and the API send for assets, with their delivery URLs, and for presets.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use laravel::time::Timestamp;
 use serde::Serialize;
 
 use crate::actions::derivatives::THUMBNAIL;
-use crate::config::dam::Dam;
-use crate::models::{Asset, AssetKind, Folder, Preset, Visibility};
+use crate::models::{Asset, AssetKind, Folder, OrganizationSettings, Preset, Visibility};
 use crate::support::delivery;
 use crate::support::transformations::{Step, Transformation};
 
@@ -47,9 +46,9 @@ pub struct AssetUrls {
 }
 
 impl AssetResource {
-    pub fn new(asset: Asset, visibility: Visibility) -> Self {
+    pub fn new(asset: Asset, visibility: Visibility, settings: &OrganizationSettings) -> Self {
         let transformable = asset.is_transformable();
-        let original = delivery::url(&asset.public_id, &asset.extension, "", visibility);
+        let original = delivery::url(&asset.public_id, &asset.extension, "", visibility, settings);
         let variant = |transformation: &str| {
             if transformable {
                 Some(delivery::url(
@@ -57,6 +56,7 @@ impl AssetResource {
                     &asset.extension,
                     transformation,
                     visibility,
+                    settings,
                 ))
             } else if asset.kind == AssetKind::Image {
                 Some(original.clone())
@@ -96,30 +96,25 @@ impl AssetResource {
 
     pub async fn one(asset: Asset) -> laravel::Result<Self> {
         let visibility = asset.visibility().await?;
-        Ok(Self::new(asset, visibility))
+        let settings = OrganizationSettings::of(asset.organization_id).await?;
+
+        Ok(Self::new(asset, visibility, &settings))
     }
 
-    /// Builds resources for many assets, looking up their folders' visibility in one query.
     pub async fn many(assets: Vec<Asset>) -> laravel::Result<Vec<Self>> {
-        let visibilities = Visibilities::of(&assets).await?;
+        let resources = AssetResources::of(&assets).await?;
 
-        Ok(assets
-            .into_iter()
-            .map(|asset| {
-                let visibility = visibilities.get(&asset);
-                Self::new(asset, visibility)
-            })
-            .collect())
+        Ok(assets.into_iter().map(|asset| resources.make(asset)).collect())
     }
 }
 
-/// The delivery visibility of a set of assets, from their folders or the default.
-pub struct Visibilities {
+/// Builds resources for a set of assets, with their folders' visibility looked up in one query.
+pub struct AssetResources {
     folders: HashMap<u64, Visibility>,
-    default: Visibility,
+    settings: HashMap<u64, OrganizationSettings>,
 }
 
-impl Visibilities {
+impl AssetResources {
     pub async fn of(assets: &[Asset]) -> laravel::Result<Self> {
         let folder_ids: Vec<u64> = assets.iter().filter_map(|asset| asset.folder_id).collect();
         let folders = Folder::find_many(folder_ids)
@@ -127,18 +122,24 @@ impl Visibilities {
             .into_iter()
             .map(|folder| (folder.id, folder.visibility))
             .collect();
+        let organization_ids: BTreeSet<u64> = assets.iter().map(|asset| asset.organization_id).collect();
+        let mut settings = HashMap::new();
+        for id in organization_ids {
+            settings.insert(id, OrganizationSettings::of(id).await?);
+        }
 
-        Ok(Self {
-            folders,
-            default: Dam::current().default_visibility(),
-        })
+        Ok(Self { folders, settings })
     }
 
-    pub fn get(&self, asset: &Asset) -> Visibility {
-        asset
+    /// The resource for one of the assets this was built for.
+    pub fn make(&self, asset: Asset) -> AssetResource {
+        let settings = &self.settings[&asset.organization_id];
+        let visibility = asset
             .folder_id
             .and_then(|id| self.folders.get(&id).copied())
-            .unwrap_or(self.default)
+            .unwrap_or(settings.default_visibility);
+
+        AssetResource::new(asset, visibility, settings)
     }
 }
 

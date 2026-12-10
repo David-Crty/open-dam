@@ -1,4 +1,4 @@
-use app::models::{Asset, Derivative, Folder};
+use app::models::{Asset, Derivative, Folder, Organization};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
@@ -106,6 +106,23 @@ async fn the_scheduled_purge_removes_only_expired_trash(app: Application) -> lar
     assert_eq!(purged, 1);
     app.assert_model_missing(&old).await;
     app.assert_model_exists(&recent).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn each_organization_keeps_its_trash_for_its_own_retention(app: Application) -> laravel::Result<()> {
+    let acme = Organization::factory().create().await?;
+    crate::configure_organization(acme.id, |settings| settings.trash_retention_days = 7).await?;
+    let ours = Asset::factory().trashed().create().await?;
+    let theirs = create!(Asset::factory().trashed() { organization_id: acme.id }).await?;
+    app.travel(8.days());
+
+    let purged = app::actions::assets::purge_expired_trash().await?;
+
+    assert_eq!(purged, 1);
+    app.assert_model_missing(&theirs).await;
+    app.assert_model_exists(&ours).await;
 
     Ok(())
 }

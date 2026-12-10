@@ -2,10 +2,12 @@ mod api;
 mod assets;
 mod dynamic_images;
 mod folders;
+mod instance_settings;
 mod invitations;
 mod library;
 mod media;
 mod members;
+mod organization_settings;
 mod organizations;
 mod presets;
 mod profile;
@@ -19,8 +21,11 @@ mod user_password_command;
 
 use std::path::Path;
 
-use app::models::{Asset, Folder, StorageLocation, User};
+use app::models::{
+    Asset, Folder, Instance, InstanceSettings, Organization, OrganizationSettings, StorageLocation, User,
+};
 use laravel::http::client::Attachment;
+use laravel::model::update;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use serde_json::{Map, Value};
@@ -39,6 +44,28 @@ pub async fn viewer() -> laravel::Result<User> {
 
 pub async fn super_admin() -> laravel::Result<User> {
     User::factory().super_admin().create().await
+}
+
+/// Changes the instance settings for the rest of the test.
+pub async fn configure_instance(change: impl FnOnce(&mut InstanceSettings)) -> laravel::Result<()> {
+    let mut settings = Instance::query()
+        .first()
+        .await?
+        .expect("the migrations create it")
+        .settings;
+    change(&mut settings);
+
+    settings.save().await
+}
+
+/// Changes an organization's settings for the rest of the test.
+pub async fn configure_organization(id: u64, change: impl FnOnce(&mut OrganizationSettings)) -> laravel::Result<()> {
+    let mut organization = Organization::find_or_fail(id).await?;
+    let mut settings = organization.settings.clone();
+    change(&mut settings);
+    update!(organization { settings }).await?;
+
+    Ok(())
 }
 
 pub async fn storage() -> laravel::Result<StorageLocation> {

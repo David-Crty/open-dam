@@ -17,6 +17,8 @@ import {
     Users,
     HardDrive,
     ChevronsUpDown,
+    Settings2,
+    Server,
 } from 'lucide-react';
 import { type ReactNode, useEffect } from 'react';
 import { toast } from 'sonner';
@@ -74,12 +76,14 @@ export default function AppLayout({ children, header }: { children: ReactNode; h
     const settings: NavItem[] = [
         { title: 'Profile', href: '/settings/profile', icon: UserIcon },
         { title: 'API keys', href: '/settings/api-keys', icon: KeyRound },
+        { title: 'General', href: '/settings/general', icon: Settings2, visible: can?.manage_settings },
         { title: 'Members', href: '/settings/members', icon: Users, visible: can?.manage_members },
         { title: 'Storage', href: '/settings/storage-locations', icon: HardDrive, visible: can?.manage_storage },
     ];
     const administration: NavItem[] = [
         { title: 'Organizations', href: '/settings/organizations', icon: Building2 },
         { title: 'Roles', href: '/settings/roles', icon: ShieldCheck },
+        { title: 'Instance', href: '/settings/instance', icon: Server },
     ];
 
     return (

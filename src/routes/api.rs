@@ -1,4 +1,5 @@
 use laravel::auth::Authenticate;
+use laravel::http::middleware::LimitUploads;
 use laravel::prelude::*;
 use laravel::routing::resource;
 use serde_json::json;
@@ -14,7 +15,8 @@ pub fn routes(route: &mut Router) {
         .prefix("/v1")
         .middleware(Authenticate::via::<ApiKeys>())
         .group(|route| {
-            resource!(assets::{index, show, store, update, destroy});
+            route.post("/assets", assets::store).middleware(LimitUploads::none());
+            resource!(assets::{index, show, update, destroy});
             resource!(folders::{index, store});
             route.post("/dynamic-images", dynamic_image_urls::store);
         });

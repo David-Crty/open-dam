@@ -10,7 +10,7 @@ use nix::unistd::Pid;
 use tokio::process::Command;
 use tokio::task::JoinSet;
 
-use crate::config::dam::Processes;
+use crate::config::processes::Processes;
 
 const MIGRATION_ATTEMPTS: u32 = 30;
 

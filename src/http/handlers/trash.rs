@@ -2,9 +2,8 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
 use crate::actions;
-use crate::config::dam::Dam;
-use crate::http::resources::{AssetResource, Visibilities};
-use crate::models::{Asset, Organization, Permission, User};
+use crate::http::resources::AssetResources;
+use crate::models::{Asset, Organization, OrganizationSettings, Permission, User};
 
 pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {
     user.authorize(Permission::ViewAssets, ()).await?;
@@ -15,15 +14,12 @@ pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {
         .order_by(Asset::id.desc())
         .paginate(48)
         .await?;
-    let visibilities = Visibilities::of(page.items()).await?;
-    let assets = page.map(|asset| {
-        let visibility = visibilities.get(&asset);
-        AssetResource::new(asset, visibility)
-    });
+    let resources = AssetResources::of(page.items()).await?;
+    let assets = page.map(|asset| resources.make(asset));
 
     Ok(inertia::render(
         "Trash/Index",
-        props! { assets, retention_days => Dam::current().trash_retention_days },
+        props! { assets, retention_days => OrganizationSettings::current().await?.trash_retention_days },
     ))
 }
 
