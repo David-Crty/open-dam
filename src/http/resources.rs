@@ -37,6 +37,7 @@ pub struct AssetResource {
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
     pub deleted_at: Option<Timestamp>,
+    pub deleted_folder_path: Option<String>,
     pub urls: AssetUrls,
 }
 
@@ -95,6 +96,7 @@ impl AssetResource {
             created_at: asset.created_at,
             updated_at: asset.updated_at,
             deleted_at: asset.deleted_at,
+            deleted_folder_path: asset.deleted_folder_path,
         }
     }
 

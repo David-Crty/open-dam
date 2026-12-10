@@ -456,4 +456,40 @@ describe('library', () => {
             'Copy link',
         ]);
     });
+
+    it('deletes a folder from its menu, saying the folder is empty', async () => {
+        const { user, visit } = render();
+
+        await user.click(screen.getByRole('button', { name: 'More actions for folder Internal' }));
+        expect(screen.getByRole('menuitem', { name: 'Open' })).toHaveAttribute(
+            'href',
+            `/library?folder=${internal.id}`,
+        );
+        await user.click(screen.getByRole('menuitem', { name: 'Delete folder' }));
+
+        const dialog = within(screen.getByRole('alertdialog'));
+        expect(dialog.getByText('The folder is empty, so nothing else is deleted.')).toBeInTheDocument();
+        await user.click(dialog.getByRole('button', { name: 'Delete folder' }));
+        expect(lastVisit(visit)).toEqual({ url: `/folders/${internal.id}`, method: 'delete', data: {} });
+    });
+
+    it('warns that the assets inside the open folder are deleted with it', async () => {
+        const [, child] = folderProps.breadcrumbs;
+        const { user } = renderPage(LibraryIndex, { props: folderProps, shared, url: '/library' });
+
+        await user.click(screen.getByRole('button', { name: `${child!.name} actions` }));
+        await user.click(screen.getByRole('menuitem', { name: 'Delete folder' }));
+
+        expect(
+            within(screen.getByRole('alertdialog')).getByText(
+                'The asset inside will be deleted as well; you can restore it from the trash until it is emptied.',
+            ),
+        ).toBeInTheDocument();
+    });
+
+    it('gives viewers no folder menu', () => {
+        renderPage(LibraryIndex, { props: viewerProps, shared: viewerShared, url: '/library' });
+
+        expect(screen.queryByRole('button', { name: /More actions for folder/ })).not.toBeInTheDocument();
+    });
 });

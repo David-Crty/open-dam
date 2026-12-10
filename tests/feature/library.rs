@@ -120,6 +120,28 @@ async fn filtering_by_uploader_and_modification_date(app: Application) -> larave
 }
 
 #[laravel::test]
+async fn the_folder_tree_counts_the_assets_directly_inside_each_folder(app: Application) -> laravel::Result<()> {
+    let user = crate::viewer().await?;
+    let parent = create!(Folder::factory() { name: "A parent" }).await?;
+    let child = create!(Folder::factory().inside(&parent) { name: "B child" }).await?;
+    Asset::factory().in_folder(&parent).count(2).create().await?;
+    Asset::factory().in_folder(&parent).trashed().create().await?;
+    Asset::factory().in_folder(&child).create().await?;
+    Asset::factory().create().await?;
+
+    app.get("/library")
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("tree.0.id", parent.id)
+        .equals("tree.0.assets_count", 2)
+        .equals("tree.1.id", child.id)
+        .equals("tree.1.assets_count", 1);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn editors_see_folders_assets_and_the_upload_limit(app: Application) -> laravel::Result<()> {
     let editor = crate::editor().await?;
     create!(Folder::factory() { name: "Campaigns" }).await?;

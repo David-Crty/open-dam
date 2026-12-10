@@ -6,6 +6,7 @@ import ConfirmButton from '@/components/confirm-button';
 import FolderDialog from '@/components/folder-dialog';
 import { AssetGrid, AssetList, type LibraryItems, useLibraryView, ViewToggle } from '@/components/library/asset-views';
 import Filters, { type LibraryFilters } from '@/components/library/filters';
+import FolderMenu from '@/components/library/folder-menu';
 import FolderPath from '@/components/library/folder-path';
 import MoveDialog from '@/components/library/move-dialog';
 import Pagination from '@/components/pagination';
@@ -87,6 +88,17 @@ export default function LibraryIndex(props: Props) {
         tree,
         onMove: moveAssets,
         onTrash: trashAssets,
+        folderMenu: can?.manage_folders
+            ? (child, trigger) => (
+                  <FolderMenu
+                      folder={child}
+                      tree={tree}
+                      defaultVisibility={default_visibility}
+                      trigger={trigger}
+                      withOpen
+                  />
+              )
+            : undefined,
         onDragStart: (event, id) => {
             const ids = selected.includes(id) ? selected : [id];
             startAssetDrag(event, ids);
@@ -105,6 +117,7 @@ export default function LibraryIndex(props: Props) {
                             <FolderPath
                                 breadcrumbs={breadcrumbs}
                                 folder={folder}
+                                tree={tree}
                                 canManage={can?.manage_folders ?? false}
                                 defaultVisibility={default_visibility}
                                 onMove={moveAssets}

@@ -1,9 +1,7 @@
-import { Link, router } from '@inertiajs/react';
+import { Link } from '@inertiajs/react';
 import { ChevronDown, ChevronRight, Lock } from 'lucide-react';
 
-import ConfirmButton from '@/components/confirm-button';
-import FolderDialog from '@/components/folder-dialog';
-import ShareDialog from '@/components/share-dialog';
+import FolderMenu from '@/components/library/folder-menu';
 import {
     Breadcrumb,
     BreadcrumbEllipsis,
@@ -28,12 +26,14 @@ const VISIBLE_ANCESTORS = 2;
 export default function FolderPath({
     breadcrumbs,
     folder,
+    tree,
     canManage,
     defaultVisibility,
     onMove,
 }: {
     breadcrumbs: Folder[];
     folder: Folder | null;
+    tree: Folder[];
     canManage: boolean;
     defaultVisibility: Visibility;
     onMove?: MoveAssets;
@@ -72,7 +72,21 @@ export default function FolderPath({
                 <BreadcrumbItem className="min-w-0 text-foreground" aria-current="page">
                     <h1 className="flex min-w-0 items-center gap-2">
                         {folder && canManage ? (
-                            <FolderMenu folder={folder} defaultVisibility={defaultVisibility} />
+                            <FolderMenu
+                                folder={folder}
+                                tree={tree}
+                                defaultVisibility={defaultVisibility}
+                                trigger={
+                                    <Button
+                                        variant="ghost"
+                                        className="h-auto min-w-0 shrink rounded-full px-2 py-1 text-xl font-normal sm:px-4 sm:text-2xl"
+                                        aria-label={`${folder.name} actions`}
+                                    >
+                                        <span className="truncate">{folder.name}</span>
+                                        <ChevronDown className="size-5" />
+                                    </Button>
+                                }
+                            />
                         ) : (
                             <span className="truncate px-2 py-1 sm:px-4">{folder?.name ?? 'Library'}</span>
                         )}
@@ -126,50 +140,6 @@ function HiddenAncestors({ folders }: { folders: Folder[] }) {
                         <Link href={`/library?folder=${folder.id}`}>{folder.name}</Link>
                     </DropdownMenuItem>
                 ))}
-            </DropdownMenuContent>
-        </DropdownMenu>
-    );
-}
-
-function FolderMenu({ folder, defaultVisibility }: { folder: Folder; defaultVisibility: Visibility }) {
-    return (
-        <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-                <Button
-                    variant="ghost"
-                    className="h-auto min-w-0 shrink rounded-full px-2 py-1 sm:px-4 text-xl font-normal sm:text-2xl"
-                    aria-label={`${folder.name} actions`}
-                >
-                    <span className="truncate">{folder.name}</span>
-                    <ChevronDown className="size-5" />
-                </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start">
-                <FolderDialog
-                    folder={folder}
-                    defaultVisibility={defaultVisibility}
-                    trigger={
-                        <DropdownMenuItem onSelect={(event) => event.preventDefault()}>Edit folder</DropdownMenuItem>
-                    }
-                />
-                <ShareDialog
-                    target={{ folder_id: folder.id }}
-                    defaultName={folder.name}
-                    trigger={
-                        <DropdownMenuItem onSelect={(event) => event.preventDefault()}>Share folder</DropdownMenuItem>
-                    }
-                />
-                <ConfirmButton
-                    trigger={
-                        <DropdownMenuItem variant="destructive" onSelect={(event) => event.preventDefault()}>
-                            Delete folder
-                        </DropdownMenuItem>
-                    }
-                    title={`Delete “${folder.name}”?`}
-                    description="Its subfolders are deleted too, and every asset inside moves to the trash."
-                    action="Delete folder"
-                    onConfirm={() => router.delete(`/folders/${folder.id}`)}
-                />
             </DropdownMenuContent>
         </DropdownMenu>
     );

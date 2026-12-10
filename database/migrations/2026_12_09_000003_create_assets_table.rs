@@ -25,6 +25,7 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.jsonb("metadata").default("{}");
             table.timestamp("analyzed_at").nullable();
             table.soft_deletes();
+            table.string("deleted_folder_path").length(1000).nullable();
             table.timestamps();
 
             table.index(["folder_id", "created_at"]);

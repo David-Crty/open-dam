@@ -1,10 +1,11 @@
 import { Link } from '@inertiajs/react';
-import { Check, Folder as FolderIcon, LayoutGrid, List, Lock } from 'lucide-react';
+import { Check, Folder as FolderIcon, LayoutGrid, List, Lock, MoreVertical } from 'lucide-react';
 import { type DragEvent, type ReactNode, useState } from 'react';
 
 import AssetThumbnail from '@/components/asset-thumbnail';
 import AssetMenu from '@/components/library/asset-menu';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { type MoveAssets, useAssetDropTarget } from '@/hooks/use-asset-drag';
@@ -27,6 +28,8 @@ export interface LibraryItems {
     onTag: (tag: string) => void;
     onMove?: MoveAssets;
     onTrash?: (ids: number[]) => void;
+    /** The actions menu of a folder, for people who manage folders. */
+    folderMenu?: (folder: Folder, trigger: ReactNode) => ReactNode;
     onDragStart: (event: DragEvent, id: number) => void;
     onDragEnd: () => void;
 }
@@ -98,7 +101,7 @@ export function AssetGrid(items: LibraryItems) {
             {folders.length > 0 && (
                 <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
                     {folders.map((folder) => (
-                        <FolderTile key={folder.id} folder={folder} onMove={onMove} />
+                        <FolderTile key={folder.id} folder={folder} onMove={onMove} menu={items.folderMenu} />
                     ))}
                 </section>
             )}
@@ -160,7 +163,13 @@ export function AssetList(items: LibraryItems) {
             </TableHeader>
             <TableBody>
                 {folders.map((folder) => (
-                    <FolderRow key={folder.id} folder={folder} selectable={selectable} onMove={onMove} />
+                    <FolderRow
+                        key={folder.id}
+                        folder={folder}
+                        selectable={selectable}
+                        onMove={onMove}
+                        menu={items.folderMenu}
+                    />
                 ))}
                 {assets.map((asset) => {
                     const draggable = onMove !== undefined;
@@ -234,26 +243,54 @@ export function AssetList(items: LibraryItems) {
     );
 }
 
-function FolderTile({ folder, onMove }: { folder: Folder; onMove?: MoveAssets }) {
+type FolderMenuSlot = LibraryItems['folderMenu'];
+
+function folderMenuButton(folder: Folder) {
+    return (
+        <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={`More actions for folder ${folder.name}`}
+            title="More actions"
+            className="shrink-0 text-muted-foreground"
+        >
+            <MoreVertical />
+        </Button>
+    );
+}
+
+function FolderTile({ folder, onMove, menu }: { folder: Folder; onMove?: MoveAssets; menu?: FolderMenuSlot }) {
     const { over, handlers } = useAssetDropTarget(folder.id, onMove);
 
     return (
-        <Link
-            href={`/library?folder=${folder.id}`}
+        <div
             className={cn(
-                'flex items-center gap-3 rounded-xl border bg-card p-3 text-sm transition-colors hover:bg-muted',
+                'flex items-center rounded-xl border bg-card pr-1.5 text-sm transition-colors hover:bg-muted',
                 over && 'border-primary bg-primary/10 ring-2 ring-primary',
             )}
             {...handlers}
         >
-            <FolderIcon className="size-5 shrink-0 fill-muted-foreground/20 text-muted-foreground" />
-            <span className="min-w-0 flex-1 truncate font-medium">{folder.name}</span>
-            {folder.visibility === 'private' && <Lock className="size-3.5 text-muted-foreground" />}
-        </Link>
+            <Link href={`/library?folder=${folder.id}`} className="flex min-w-0 flex-1 items-center gap-3 p-3">
+                <FolderIcon className="size-5 shrink-0 fill-muted-foreground/20 text-muted-foreground" />
+                <span className="min-w-0 flex-1 truncate font-medium">{folder.name}</span>
+                {folder.visibility === 'private' && <Lock className="size-3.5 shrink-0 text-muted-foreground" />}
+            </Link>
+            {menu?.(folder, folderMenuButton(folder))}
+        </div>
     );
 }
 
-function FolderRow({ folder, selectable, onMove }: { folder: Folder; selectable: boolean; onMove?: MoveAssets }) {
+function FolderRow({
+    folder,
+    selectable,
+    onMove,
+    menu,
+}: {
+    folder: Folder;
+    selectable: boolean;
+    onMove?: MoveAssets;
+    menu?: FolderMenuSlot;
+}) {
     const { over, handlers } = useAssetDropTarget(folder.id, onMove);
 
     return (
@@ -276,7 +313,7 @@ function FolderRow({ folder, selectable, onMove }: { folder: Folder; selectable:
             <TableCell className="hidden text-muted-foreground md:table-cell">
                 {formatDate(folder.updated_at)}
             </TableCell>
-            <TableCell />
+            <TableCell className="text-right">{menu?.(folder, folderMenuButton(folder))}</TableCell>
         </TableRow>
     );
 }

@@ -130,19 +130,17 @@ pub async fn trash(asset: &mut Asset) -> laravel::Result<()> {
     Ok(())
 }
 
-pub async fn restore(asset: &mut Asset) -> laravel::Result<()> {
-    let folder_exists = match asset.folder_id {
-        Some(id) => Folder::find(id).await?.is_some(),
-        None => true,
-    };
+/// Brings an asset back from the trash, returning the path of its deleted folder when it lands at
+/// the root instead.
+pub async fn restore(asset: &mut Asset) -> laravel::Result<Option<String>> {
+    let deleted_folder = asset.deleted_folder_path.clone();
+    asset
+        .update()
+        .deleted_at(None::<laravel::time::Timestamp>)
+        .deleted_folder_path(None::<String>)
+        .await?;
 
-    let mut update = asset.update().deleted_at(None::<laravel::time::Timestamp>);
-    if !folder_exists {
-        update = update.folder_id(None::<u64>);
-    }
-    update.await?;
-
-    Ok(())
+    Ok(deleted_folder)
 }
 
 /// Deletes an asset for good, with its renditions and, unless another asset shares it, its file.

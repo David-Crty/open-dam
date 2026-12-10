@@ -1,5 +1,5 @@
 import { router, usePage } from '@inertiajs/react';
-import { RotateCcw, Trash2 } from 'lucide-react';
+import { FolderX, RotateCcw, Trash2 } from 'lucide-react';
 
 import AssetThumbnail from '@/components/asset-thumbnail';
 import ConfirmButton from '@/components/confirm-button';
@@ -32,9 +32,9 @@ export default function TrashIndex({ assets, retention_days }: Props) {
                     <p className="font-medium">The trash is empty</p>
                 </div>
             ) : (
-                <div className="flex flex-col divide-y rounded-xl border">
+                <ul className="flex flex-col divide-y rounded-xl border">
                     {assets.data.map((asset) => (
-                        <div key={asset.id} className="flex items-center gap-4 p-3">
+                        <li key={asset.id} className="flex items-center gap-4 p-3">
                             <div className="size-14 shrink-0 overflow-hidden rounded-lg bg-muted">
                                 <AssetThumbnail asset={{ ...asset, urls: { ...asset.urls, thumbnail: null } }} />
                             </div>
@@ -44,6 +44,15 @@ export default function TrashIndex({ assets, retention_days }: Props) {
                                     {asset.filename} · {formatBytes(asset.size)} · trashed{' '}
                                     {formatDate(asset.deleted_at)}
                                 </p>
+                                {asset.deleted_folder_path && (
+                                    <p className="mt-1 flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-400">
+                                        <FolderX className="mt-px size-3.5 shrink-0" />
+                                        <span>
+                                            Its folder “{asset.deleted_folder_path}” was deleted, so restoring puts it
+                                            at the root of the Library.
+                                        </span>
+                                    </p>
+                                )}
                             </div>
                             {canEdit && (
                                 <div className="flex gap-2">
@@ -69,9 +78,9 @@ export default function TrashIndex({ assets, retention_days }: Props) {
                                     />
                                 </div>
                             )}
-                        </div>
+                        </li>
                     ))}
-                </div>
+                </ul>
             )}
             <Pagination links={assets.links} />
         </AppLayout>

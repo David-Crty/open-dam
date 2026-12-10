@@ -59,6 +59,8 @@ pub struct Asset {
     pub metadata: serde_json::Value,
     pub analyzed_at: Option<Timestamp>,
     pub deleted_at: Option<Timestamp>,
+    /// Where the asset lived, as "Parent / Child", when that folder was deleted; restoring puts it at the root.
+    pub deleted_folder_path: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

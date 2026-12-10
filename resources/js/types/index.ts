@@ -72,6 +72,8 @@ export interface Folder {
     parent_id: number | null;
     name: string;
     visibility: Visibility;
+    /** Active assets directly inside, in the folder tree only. */
+    assets_count?: number;
     created_at?: string;
     updated_at?: string;
 }
@@ -106,6 +108,8 @@ export interface Asset {
     created_at: string;
     updated_at: string;
     deleted_at: string | null;
+    /** The path of the folder the asset was in when that folder was deleted. */
+    deleted_folder_path: string | null;
     urls: { original: string; thumbnail: string | null; preview: string | null };
 }
 

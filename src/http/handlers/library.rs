@@ -1,3 +1,6 @@
+use std::collections::HashMap;
+
+use laravel::db::{self, col};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::time::{Dates, Timestamp, ToSpan};
@@ -59,6 +62,8 @@ pub struct FolderNode {
     pub parent_id: Option<u64>,
     pub name: String,
     pub visibility: Visibility,
+    /// Active assets directly inside the folder, not counting its subfolders.
+    pub assets_count: u64,
 }
 
 #[laravel::auth::page(home)]
@@ -162,13 +167,26 @@ async fn uploaders(organization_id: u64) -> laravel::Result<Vec<Person>> {
 
 /// The current organization's folders.
 pub async fn folder_tree() -> laravel::Result<Vec<FolderNode>> {
+    let organization_id = Organization::current_id()?;
+    let counts: HashMap<u64, u64> = db::table("assets")
+        .select((col("folder_id"), col("*").count()))
+        .filter(
+            col("organization_id").eq(organization_id) & col("deleted_at").is_null() & col("folder_id").is_not_null(),
+        )
+        .group_by([col("folder_id")])
+        .get::<(u64, u64)>()
+        .await?
+        .into_iter()
+        .collect();
+
     Ok(Folder::query()
-        .filter(Folder::organization_id.eq(Organization::current_id()?))
+        .filter(Folder::organization_id.eq(organization_id))
         .order_by(Folder::name)
         .get()
         .await?
         .into_iter()
         .map(|folder| FolderNode {
+            assets_count: counts.get(&folder.id).copied().unwrap_or_default(),
             id: folder.id,
             parent_id: folder.parent_id,
             name: folder.name,
