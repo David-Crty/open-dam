@@ -1,9 +1,11 @@
 import { router, useForm, usePage } from '@inertiajs/react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useState } from 'react';
 
 import ConfirmButton from '@/components/confirm-button';
 import InputError from '@/components/input-error';
+import TransformationEditor from '@/components/transformation-editor';
+import TransformationPreview from '@/components/transformation-preview';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -17,12 +19,15 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useTransformationUrl } from '@/hooks/use-transformation-url';
 import AppLayout from '@/layouts/app-layout';
-import { postJson } from '@/lib/http';
+import { type Step, toTransformationString } from '@/lib/transformations';
 import type { Asset, Preset, SharedProps } from '@/types';
 
+type EditablePreset = Preset & { steps: Step[] };
+
 export interface Props {
-    presets: Preset[];
+    presets: EditablePreset[];
     samples: Asset[];
 }
 
@@ -103,87 +108,83 @@ export default function PresetsIndex({ presets, samples }: Props) {
 }
 
 function PresetPreview({ sample, transformation }: { sample: Asset; transformation: string }) {
-    const [url, setUrl] = useState<string | null>(null);
-    const [error, setError] = useState<string | null>(null);
+    const preview = useTransformationUrl(`/assets/${sample.id}/urls`, { transformation });
 
-    useEffect(() => {
-        const timer = setTimeout(() => {
-            postJson<{ url: string }>(`/assets/${sample.id}/urls`, { transformation })
-                .then((result) => (setUrl(result.url), setError(null)))
-                .catch((failure: Error) => setError(failure.message));
-        }, 300);
-        return () => clearTimeout(timer);
-    }, [sample.id, transformation]);
-
-    return (
-        <div className="flex aspect-video items-center justify-center overflow-hidden rounded-lg bg-muted">
-            {error ? (
-                <p className="p-2 text-xs text-destructive">{error}</p>
-            ) : (
-                url && <img src={url} alt="" className="max-h-full max-w-full object-contain" />
-            )}
-        </div>
-    );
+    return <TransformationPreview {...preview} compact />;
 }
 
-function PresetDialog({ preset, sample, trigger }: { preset?: Preset; sample?: Asset; trigger: React.ReactNode }) {
+function PresetDialog({
+    preset,
+    sample,
+    trigger,
+}: {
+    preset?: EditablePreset;
+    sample?: Asset;
+    trigger: React.ReactNode;
+}) {
     const [open, setOpen] = useState(false);
+    const initialSteps: Step[] = preset?.steps ?? [{ crop: 'fill', width: 400, height: 400 }];
+    const [steps, setSteps] = useState<Step[]>(initialSteps);
     const form = useForm({
         name: preset?.name ?? '',
-        transformation: preset?.transformation ?? 'c_fill,w_400,h_400',
+        transformation: toTransformationString(initialSteps),
         description: preset?.description ?? '',
     });
+
+    function changeSteps(next: Step[]) {
+        setSteps(next);
+        form.setData('transformation', toTransformationString(next));
+    }
 
     function submit(event: FormEvent) {
         event.preventDefault();
         const options = { onSuccess: () => setOpen(false) };
         if (preset) form.put(`/presets/${preset.id}`, options);
-        else form.post('/presets', { onSuccess: () => (setOpen(false), form.reset()) });
+        else form.post('/presets', { onSuccess: () => (setOpen(false), form.reset(), setSteps(initialSteps)) });
     }
 
     return (
         <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>{trigger}</DialogTrigger>
-            <DialogContent className="sm:max-w-xl">
+            <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
                 <form onSubmit={submit} className="flex flex-col gap-4">
                     <DialogHeader>
                         <DialogTitle>{preset ? 'Edit preset' : 'New preset'}</DialogTitle>
                         <DialogDescription>
-                            Combine parameters such as <code>w_</code>, <code>h_</code>, <code>c_fill</code>,{' '}
-                            <code>g_north</code>, <code>e_grayscale</code>, <code>q_80</code>, and <code>f_webp</code>.
+                            A preset names a transformation, so URLs stay short and keep working without a signature.
                         </DialogDescription>
                     </DialogHeader>
-                    <div className="flex flex-col gap-2">
-                        <Label htmlFor="preset-name">Name</Label>
-                        <Input
-                            id="preset-name"
-                            placeholder="card_thumbnail"
-                            value={form.data.name}
-                            onChange={(e) => form.setData('name', e.target.value.toLowerCase())}
-                        />
-                        <InputError message={form.errors.name} />
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <div className="flex flex-col gap-2">
+                            <Label htmlFor="preset-name">Name</Label>
+                            <Input
+                                id="preset-name"
+                                placeholder="card_thumbnail"
+                                value={form.data.name}
+                                onChange={(e) => form.setData('name', e.target.value.toLowerCase())}
+                            />
+                            <InputError message={form.errors.name} />
+                        </div>
+                        <div className="flex flex-col gap-2">
+                            <Label htmlFor="preset-description">Description</Label>
+                            <Input
+                                id="preset-description"
+                                value={form.data.description}
+                                onChange={(e) => form.setData('description', e.target.value)}
+                            />
+                        </div>
                     </div>
-                    <div className="flex flex-col gap-2">
-                        <Label htmlFor="preset-transformation">Transformation</Label>
-                        <Input
-                            id="preset-transformation"
-                            className="font-mono"
-                            value={form.data.transformation}
-                            onChange={(e) => form.setData('transformation', e.target.value)}
-                        />
-                        <InputError message={form.errors.transformation} />
+                    <div className="grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+                        <TransformationEditor value={steps} onChange={changeSteps} error={form.errors.transformation} />
+                        <div className="flex flex-col gap-2 lg:sticky lg:top-0 lg:self-start">
+                            <code className="truncate rounded bg-muted px-2 py-1 text-xs">
+                                {form.data.transformation || 'No parameters yet'}
+                            </code>
+                            {sample && form.data.transformation && (
+                                <PresetPreview sample={sample} transformation={form.data.transformation} />
+                            )}
+                        </div>
                     </div>
-                    <div className="flex flex-col gap-2">
-                        <Label htmlFor="preset-description">Description</Label>
-                        <Input
-                            id="preset-description"
-                            value={form.data.description}
-                            onChange={(e) => form.setData('description', e.target.value)}
-                        />
-                    </div>
-                    {sample && form.data.transformation && (
-                        <PresetPreview sample={sample} transformation={form.data.transformation} />
-                    )}
                     <DialogFooter>
                         <Button type="submit" disabled={form.processing}>
                             {preset ? 'Save preset' : 'Create preset'}

@@ -3,16 +3,20 @@ use std::sync::LazyLock;
 
 use laravel::errors::Status;
 use laravel::model::row;
+use laravel::storage::Disk;
 use sha2::{Digest, Sha256};
 use tokio::sync::Semaphore;
 
 use crate::config::dam::Dam;
 use crate::models::{Asset, Derivative, Preset};
 use crate::support::imaging::{self, FormatChoice, OutputFormat};
-use crate::support::transformations::{self, Format, InvalidTransformation, Transformation};
+use crate::support::transformations::{self, Format, InvalidTransformation, Operations, Transformation};
 
 /// The transformation the library shows in its grid, generated eagerly after uploads.
 pub const THUMBNAIL: &str = "c_fill,w_400,h_400,f_auto";
+
+/// The largest saved rendition read back from storage.
+const SAVED_LIMIT: u64 = 256 * 1024 * 1024;
 
 /// At most one rendering per CPU at a time, so a burst of new variants can't starve the server.
 static RENDER_SLOTS: LazyLock<Semaphore> =
@@ -39,6 +43,93 @@ pub struct Delivery {
     pub negotiated: bool,
 }
 
+/// A transformation resolved into what the image pipeline runs, and the cache key of its result.
+pub(crate) struct Plan {
+    chain: Vec<Operations>,
+    choice: FormatChoice,
+    quality: u8,
+    pub(crate) canonical: String,
+    pub(crate) key: String,
+}
+
+impl Plan {
+    /// `extension` is the one the URL asked for, which picks the format unless an `f_` parameter does.
+    /// `auto` negotiates it.
+    pub(crate) async fn new(
+        organization_id: u64,
+        transformation: &Transformation,
+        extension: &str,
+        accepts_webp: bool,
+    ) -> laravel::Result<Self> {
+        let presets = presets_for(organization_id, transformation).await?;
+        let chain = transformation.resolve(&presets).map_err(DeliveryError::from)?;
+        let (format, quality) = transformations::output_settings(&chain);
+        let format = format
+            .or_else(|| Format::parse(extension).ok())
+            .ok_or_else(|| InvalidTransformation(format!("\"{extension}\" isn't a format images can be delivered as.")))
+            .map_err(DeliveryError::from)?;
+        let choice = match OutputFormat::from_format(format) {
+            Some(format) => FormatChoice::Fixed(format),
+            None => FormatChoice::Auto { accepts_webp },
+        };
+
+        let canonical = transformation.to_string();
+        let key = hex::encode(Sha256::digest(
+            format!("{canonical}|{}", choice.cache_name()).as_bytes(),
+        ));
+
+        Ok(Self {
+            chain,
+            choice,
+            quality: quality.map_or(80, |quality| quality.value()),
+            canonical,
+            key,
+        })
+    }
+
+    fn negotiated(&self) -> bool {
+        matches!(self.choice, FormatChoice::Auto { .. })
+    }
+
+    pub(crate) async fn render(&self, source: Vec<u8>) -> laravel::Result<imaging::Rendition> {
+        let (chain, choice, quality) = (self.chain.clone(), self.choice, self.quality);
+        let max_dimension = Dam::current().max_dimension;
+
+        let permit = RENDER_SLOTS.acquire().await?;
+        let rendition =
+            tokio::task::spawn_blocking(move || imaging::render(&source, &chain, choice, quality, max_dimension))
+                .await?
+                .map_err(DeliveryError::from)?;
+        drop(permit);
+
+        Ok(rendition)
+    }
+
+    /// Reads back a rendition of this plan saved at `path`, unless its file is gone.
+    pub(crate) async fn saved(&self, disk: &Disk, path: &str, format: &str, key: &str) -> Option<Delivery> {
+        let bytes = disk.get_with_limit(path, SAVED_LIMIT).await.ok()?;
+        let mime_type = Format::from_extension(format)
+            .and_then(OutputFormat::from_format)
+            .map_or("application/octet-stream", OutputFormat::mime_type);
+
+        Some(Delivery {
+            bytes: bytes.to_vec(),
+            mime_type,
+            key: key.to_owned(),
+            negotiated: self.negotiated(),
+        })
+    }
+
+    pub(crate) fn delivery(&self, rendition: imaging::Rendition, key: &str) -> Delivery {
+        Delivery {
+            bytes: rendition.bytes,
+            mime_type: rendition.format.mime_type(),
+            key: key.to_owned(),
+            negotiated: self.negotiated(),
+        }
+    }
+}
+
 /// Returns the asset transformed as asked, from storage when it was rendered before.
 ///
 /// `extension` is the one the URL asked for, which picks the format unless an `f_` parameter does.
@@ -52,63 +143,31 @@ pub async fn deliver(
         return Err(DeliveryError::NotTransformable.into());
     }
 
-    let presets = presets_for(asset.organization_id, transformation).await?;
-    let chain = transformation.resolve(&presets).map_err(DeliveryError::from)?;
-    let (format, quality) = transformations::output_settings(&chain);
-    let format = format
-        .or_else(|| Format::from_extension(extension))
-        .ok_or_else(|| InvalidTransformation(format!("\"{extension}\" isn't a format images can be delivered as.")))
-        .map_err(DeliveryError::from)?;
-    let choice = match OutputFormat::from_format(format) {
-        Some(format) => FormatChoice::Fixed(format),
-        None => FormatChoice::Auto { accepts_webp },
-    };
-    let negotiated = matches!(choice, FormatChoice::Auto { .. });
-
-    let canonical = transformation.to_string();
-    let key = hex::encode(Sha256::digest(
-        format!("{canonical}|{}", choice.cache_name()).as_bytes(),
-    ));
+    let plan = Plan::new(asset.organization_id, transformation, extension, accepts_webp).await?;
     let disk = asset.location().await?.disk()?;
 
     let existing = Derivative::query()
-        .filter(Derivative::asset_id.eq(asset.id) & Derivative::key.eq(&key))
+        .filter(Derivative::asset_id.eq(asset.id) & Derivative::key.eq(&plan.key))
         .first()
         .await?;
     if let Some(derivative) = existing
-        && let Ok(bytes) = disk.get_with_limit(&derivative.path, 256 * 1024 * 1024).await
+        && let Some(delivery) = plan.saved(&disk, &derivative.path, &derivative.format, &plan.key).await
     {
-        let mime_type = Format::from_extension(&derivative.format)
-            .and_then(OutputFormat::from_format)
-            .map_or("application/octet-stream", OutputFormat::mime_type);
-        return Ok(Delivery {
-            bytes: bytes.to_vec(),
-            mime_type,
-            key,
-            negotiated,
-        });
+        return Ok(delivery);
     }
 
-    let dam = Dam::current();
     let source = disk
-        .get_with_limit(&asset.path, dam.max_upload_mb * 1024 * 1024)
+        .get_with_limit(&asset.path, Dam::current().max_upload_mb * 1024 * 1024)
         .await?;
-    let quality = quality.map_or(80, |quality| quality.value());
+    let rendition = plan.render(source.to_vec()).await?;
 
-    let permit = RENDER_SLOTS.acquire().await?;
-    let rendition =
-        tokio::task::spawn_blocking(move || imaging::render(&source, &chain, choice, quality, dam.max_dimension))
-            .await?
-            .map_err(DeliveryError::from)?;
-    drop(permit);
-
-    let path = format!("derived/{}/{key}.{}", asset.id, rendition.format.extension());
+    let path = format!("derived/{}/{}.{}", asset.id, plan.key, rendition.format.extension());
     disk.put(&path, rendition.bytes.as_slice()).await?;
     Derivative::upsert(
         row!([Derivative {
             asset_id: asset.id,
-            key: &key,
-            transformation: &canonical,
+            key: &plan.key,
+            transformation: &plan.canonical,
             format: rendition.format.extension(),
             path: &path,
             size: rendition.bytes.len() as u64,
@@ -118,12 +177,7 @@ pub async fn deliver(
     )
     .await?;
 
-    Ok(Delivery {
-        bytes: rendition.bytes,
-        mime_type: rendition.format.mime_type(),
-        key,
-        negotiated,
-    })
+    Ok(plan.delivery(rendition, &plan.key))
 }
 
 /// Deletes every rendition made with an organization's preset, so the next request renders the new version.

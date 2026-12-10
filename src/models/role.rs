@@ -49,10 +49,11 @@ pub enum Permission {
     ShareAssets,
     ManageStorage,
     ManageMembers,
+    FetchImages,
 }
 
 impl Permission {
-    pub const ALL: [Permission; 9] = [
+    pub const ALL: [Permission; 10] = [
         Permission::ViewAssets,
         Permission::UploadAssets,
         Permission::EditAssets,
@@ -62,6 +63,7 @@ impl Permission {
         Permission::ShareAssets,
         Permission::ManageStorage,
         Permission::ManageMembers,
+        Permission::FetchImages,
     ];
 
     pub fn name(self) -> &'static str {
@@ -73,6 +75,7 @@ impl Permission {
             Permission::ManageFolders => "manage-folders",
             Permission::ManagePresets => "manage-presets",
             Permission::ShareAssets => "share-assets",
+            Permission::FetchImages => "fetch-images",
             Permission::ManageStorage => "manage-storage",
             Permission::ManageMembers => "manage-members",
         }
@@ -91,6 +94,7 @@ impl Permission {
             Permission::ManageFolders => "Manage folders",
             Permission::ManagePresets => "Manage presets",
             Permission::ShareAssets => "Share assets",
+            Permission::FetchImages => "Fetch dynamic images",
             Permission::ManageStorage => "Manage storage",
             Permission::ManageMembers => "Manage members",
         }
@@ -105,6 +109,10 @@ impl Permission {
             Permission::ManageFolders => "Create, rename, move, and delete folders, and change their visibility.",
             Permission::ManagePresets => "Create, edit, and delete transformation presets.",
             Permission::ShareAssets => "Create and revoke share links.",
+            Permission::FetchImages => {
+                "Build Dynamic Image Transformation URLs, which fetch images from S3 buckets, public URLs, \
+                 and the server's source directory."
+            }
             Permission::ManageStorage => "Add, edit, and remove the organization's storage locations.",
             Permission::ManageMembers => "Invite people, change their roles, and remove them.",
         }

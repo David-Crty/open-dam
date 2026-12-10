@@ -108,6 +108,7 @@ async fn the_asset_page_shows_details_and_urls(app: Application) -> laravel::Res
         .assert_inertia()
         .component("Assets/Show")
         .equals("asset.public_id", asset.public_id.as_str())
+        .equals("path", asset.path.as_str())
         .satisfies("asset.urls.original", |url: String| {
             url.ends_with(&format!("/media/{}.jpg", asset.public_id))
         });

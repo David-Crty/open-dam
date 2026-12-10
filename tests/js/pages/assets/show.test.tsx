@@ -117,6 +117,7 @@ describe('asset page', () => {
         expect(screen.getByText('Camera model')).toBeInTheDocument();
         expect(screen.getByText('X100V')).toBeInTheDocument();
         expect(screen.getByText(asset.public_id)).toBeInTheDocument();
+        expect(screen.getByText('Path').nextElementSibling).toHaveTextContent(props.path);
     });
 
     it('moves the asset to the trash after confirming', async () => {

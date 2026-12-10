@@ -3,9 +3,10 @@ use laravel::prelude::*;
 use laravel::routing::resource;
 
 use crate::http::handlers::{
-    api_keys, asset_batches, asset_restorations, asset_urls, assets, current_organization, folders,
-    invitation_acceptances, invitations, library, members, organizations, passwords, presets, profile, roles, sessions,
-    setup, share_links, share_unlocks, shared, shared_downloads, storage_locations, trash,
+    api_keys, asset_batches, asset_restorations, asset_urls, assets, current_organization, dynamic_image_urls,
+    dynamic_images, folders, invitation_acceptances, invitations, library, members, organizations,
+    parsed_transformations, passwords, presets, profile, roles, sessions, setup, share_links, share_unlocks, shared,
+    shared_downloads, storage_locations, trash,
 };
 
 pub fn routes(route: &mut Router) {
@@ -40,6 +41,9 @@ pub fn routes(route: &mut Router) {
         route.post("/trash/{asset}/restore", asset_restorations::store);
 
         resource!(presets::{index, store, update, destroy});
+        route.post("/parsed-transformations", parsed_transformations::store);
+        route.get("/dynamic-images", dynamic_images::index);
+        route.post("/dynamic-images/urls", dynamic_image_urls::store);
         resource!(share_links::{index, store, destroy});
 
         route.prefix("/settings").group(|route| {

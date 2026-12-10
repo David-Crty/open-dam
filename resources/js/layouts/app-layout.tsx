@@ -13,6 +13,7 @@ import {
     Sun,
     Trash2,
     User as UserIcon,
+    WandSparkles,
     Users,
     HardDrive,
     ChevronsUpDown,
@@ -66,6 +67,7 @@ export default function AppLayout({ children, header }: { children: ReactNode; h
     const library: NavItem[] = [
         { title: 'Library', href: '/library', icon: Images, visible: can?.view_assets },
         { title: 'Presets', href: '/presets', icon: SlidersHorizontal, visible: can?.view_assets },
+        { title: 'Dynamic images', href: '/dynamic-images', icon: WandSparkles, visible: can?.fetch_images },
         { title: 'Share links', href: '/share-links', icon: Share2, visible: can?.view_assets },
         { title: 'Trash', href: '/trash', icon: Trash2, visible: can?.view_assets },
     ];

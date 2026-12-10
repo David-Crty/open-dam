@@ -21,7 +21,7 @@ export default defineConfig({
             exclude: ['resources/js/components/ui/**', 'resources/js/types/**', 'resources/js/app.tsx'],
             reporter: ['text-summary', 'lcov'],
             // Set from the first suite; only ever raise these.
-            thresholds: { statements: 85, branches: 84, functions: 79, lines: 88 },
+            thresholds: { statements: 90, branches: 85, functions: 85, lines: 92 },
             reportsDirectory: 'coverage/js',
         },
     },

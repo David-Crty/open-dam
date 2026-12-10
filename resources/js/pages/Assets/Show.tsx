@@ -8,7 +8,8 @@ import { CopyField } from '@/components/copy-button';
 import FolderSelect from '@/components/folder-select';
 import InputError from '@/components/input-error';
 import ShareDialog from '@/components/share-dialog';
-import TransformationBuilder from '@/components/transformation-builder';
+import TransformationEditor from '@/components/transformation-editor';
+import TransformationPreview from '@/components/transformation-preview';
 import { Badge } from '@/components/ui/badge';
 import {
     Breadcrumb,
@@ -24,9 +25,11 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
+import { useTransformationUrl } from '@/hooks/use-transformation-url';
 import AppLayout from '@/layouts/app-layout';
 import { formatBytes, formatDate, formatDateTime } from '@/lib/format';
-import type { Asset, Folder, Preset, SharedProps } from '@/types';
+import { fixedFormat, type Step, toTransformationString } from '@/lib/transformations';
+import type { Asset, Folder, SharedProps } from '@/types';
 
 interface Share {
     id: number;
@@ -42,13 +45,26 @@ export interface Props {
     metadata: { exif?: Record<string, string | number>; error?: string } | null;
     uploader: string | null;
     location: string;
+    /** Where the original lives inside its storage location. */
+    path: string;
     breadcrumbs: Folder[];
     shares: Share[];
-    presets: Preset[];
+    /** The names of the organization's presets. */
+    presets: string[];
     tree: Folder[];
 }
 
-export default function AssetShow({ asset, metadata, uploader, location, breadcrumbs, shares, presets, tree }: Props) {
+export default function AssetShow({
+    asset,
+    metadata,
+    uploader,
+    location,
+    path,
+    breadcrumbs,
+    shares,
+    presets,
+    tree,
+}: Props) {
     const { auth } = usePage<SharedProps>().props;
     const can = auth?.can;
     const canEdit = can?.edit_assets ?? false;
@@ -130,7 +146,7 @@ export default function AssetShow({ asset, metadata, uploader, location, breadcr
                         </TabsList>
                         {asset.transformable && (
                             <TabsContent value="transform" className="pt-4">
-                                <TransformationBuilder asset={asset} presets={presets} />
+                                <TransformTab asset={asset} presets={presets} />
                             </TabsContent>
                         )}
                         <TabsContent value="links" className="flex flex-col gap-4 pt-4">
@@ -138,11 +154,11 @@ export default function AssetShow({ asset, metadata, uploader, location, breadcr
                             {asset.transformable &&
                                 presets.map((preset) => (
                                     <LinkRow
-                                        key={preset.id}
-                                        label={`Preset: ${preset.name}`}
+                                        key={preset}
+                                        label={`Preset: ${preset}`}
                                         url={asset.urls.original.replace(
                                             `/${asset.public_id}.`,
-                                            `/t_${preset.name}/${asset.public_id}.`,
+                                            `/t_${preset}/${asset.public_id}.`,
                                         )}
                                         hint={
                                             asset.visibility === 'private'
@@ -168,7 +184,13 @@ export default function AssetShow({ asset, metadata, uploader, location, breadcr
                             )}
                         </TabsContent>
                         <TabsContent value="metadata" className="pt-4">
-                            <MetadataTable asset={asset} metadata={metadata} uploader={uploader} location={location} />
+                            <MetadataTable
+                                asset={asset}
+                                metadata={metadata}
+                                uploader={uploader}
+                                location={location}
+                                path={path}
+                            />
                         </TabsContent>
                     </Tabs>
                 </div>
@@ -176,6 +198,22 @@ export default function AssetShow({ asset, metadata, uploader, location, breadcr
                 <DetailsForm asset={asset} tree={tree} canEdit={canEdit} />
             </div>
         </AppLayout>
+    );
+}
+
+function TransformTab({ asset, presets }: { asset: Asset; presets: string[] }) {
+    const [steps, setSteps] = useState<Step[]>([{ crop: 'limit', width: 800, format: 'auto' }]);
+    const transformation = toTransformationString(steps);
+    const extension = fixedFormat(steps) ?? asset.extension;
+    const preview = useTransformationUrl(`/assets/${asset.id}/urls`, { transformation, extension });
+
+    return (
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+            <TransformationEditor value={steps} onChange={setSteps} presets={presets} />
+            <div className="lg:sticky lg:top-4 lg:self-start">
+                <TransformationPreview {...preview} />
+            </div>
+        </div>
     );
 }
 
@@ -349,11 +387,13 @@ function MetadataTable({
     metadata,
     uploader,
     location,
+    path,
 }: {
     asset: Asset;
     metadata: Props['metadata'];
     uploader: string | null;
     location: string;
+    path: string;
 }) {
     const rows: [string, string][] = [
         ['Public ID', asset.public_id],
@@ -363,6 +403,7 @@ function MetadataTable({
         ['Average color', asset.dominant_color ?? '—'],
         ['Uploaded by', uploader ?? '—'],
         ['Storage', location],
+        ['Path', path],
         ...Object.entries(metadata?.exif ?? {}).map(
             ([key, value]) =>
                 [key.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase()), String(value)] as [string, string],
@@ -374,7 +415,9 @@ function MetadataTable({
             {rows.map(([label, value]) => (
                 <div key={label} className="contents">
                     <dt className="text-muted-foreground">{label}</dt>
-                    <dd className="min-w-0 truncate">{value}</dd>
+                    <dd className="min-w-0 truncate" title={value}>
+                        {value}
+                    </dd>
                 </div>
             ))}
             {!asset.analyzed && asset.transformable && (

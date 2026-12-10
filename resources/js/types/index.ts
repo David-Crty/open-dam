@@ -10,7 +10,8 @@ export type Permission =
     | 'manage-presets'
     | 'share-assets'
     | 'manage-storage'
-    | 'manage-members';
+    | 'manage-members'
+    | 'fetch-images';
 
 /** What the user may do in the current organization (`administer` is for super admins). */
 export type Abilities = Record<
@@ -21,6 +22,7 @@ export type Abilities = Record<
     | 'manage_folders'
     | 'manage_presets'
     | 'share_assets'
+    | 'fetch_images'
     | 'manage_storage'
     | 'manage_members'
     | 'administer',

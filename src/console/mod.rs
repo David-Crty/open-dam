@@ -15,7 +15,17 @@ async fn purge_trash(console: &mut Console) -> laravel::Result<()> {
     Ok(())
 }
 
+/// Delete the dynamic images nobody requested within `DAM_DYNAMIC_IMAGES_TTL_DAYS`.
+#[command("dam:purge-dynamic-images")]
+async fn purge_dynamic_images(console: &mut Console) -> laravel::Result<()> {
+    let purged = actions::dynamic_images::purge_unused().await?;
+    console.line(format!("Purged {purged} unused dynamic images."));
+
+    Ok(())
+}
+
 #[schedule::tasks]
 fn schedule(schedule: &mut Schedule) {
     schedule.command("dam:purge-trash").daily();
+    schedule.command("dam:purge-dynamic-images").daily();
 }

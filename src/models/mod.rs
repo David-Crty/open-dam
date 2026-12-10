@@ -1,6 +1,7 @@
 mod api_key;
 mod asset;
 mod derivative;
+mod dynamic_rendition;
 mod folder;
 mod invitation;
 mod organization;
@@ -13,6 +14,7 @@ mod user;
 pub use api_key::ApiKey;
 pub use asset::{Asset, AssetFactory, AssetKind};
 pub use derivative::Derivative;
+pub use dynamic_rendition::DynamicRendition;
 pub use folder::{Folder, FolderFactory, Visibility};
 pub use invitation::{Invitation, InvitationFactory};
 pub use organization::{Organization, OrganizationFactory};

@@ -146,7 +146,7 @@ and the scheduler. Choose what each container runs with these variables:
 | --- | --- | --- |
 | `ENABLE_WEB_SERVER` | `true` | The web server |
 | `ENABLE_QUEUE_WORKER` | `true` | The queue worker (image analysis, thumbnails, emails) |
-| `ENABLE_SCHEDULER` | `true` | The scheduler (daily trash purge) |
+| `ENABLE_SCHEDULER` | `true` | The scheduler (daily trash and dynamic image purges) |
 | `ENABLE_DATABASE_MIGRATION` | `true` | Migrations before starting, waiting up to a minute for the database |
 
 To scale them separately, run the same image several times: for example web containers with
@@ -167,6 +167,11 @@ relying on the generated key file. Store assets on S3, or keep the `/app/storage
 | `DAM_MAX_UPLOAD_MB` | `100` | Largest upload accepted |
 | `DAM_MAX_DIMENSION` | `5000` | Largest width or height a transformation may produce |
 | `DAM_TRASH_RETENTION_DAYS` | `30` | Days before trashed assets are purged (`dam:purge-trash`, daily) |
+| `DAM_DYNAMIC_IMAGES` | `false` | Turn on Dynamic Image Transformation: signed `/media/s--…--/fetch/…` URLs that transform images from any S3 bucket the server can read, a public URL, or the local source directory |
+| `DAM_DYNAMIC_IMAGES_PATH` | `dynamic` | Folder of the organization's default storage location where their results are saved |
+| `DAM_DYNAMIC_IMAGES_TTL_DAYS` | `30` | Days a result may go unrequested before it's deleted (`dam:purge-dynamic-images`, daily) |
+| `DAM_DYNAMIC_LOCAL_ROOT` | `storage/app/sources` | The only server directory local sources are read from |
+| `DAM_DYNAMIC_ALLOW_PRIVATE_URLS` | `false` | Let URL sources reach localhost and private networks. Development only: in production it exposes internal services |
 
 Invitation emails go through the configured mailer (`MAIL_MAILER`, `log` by default). The invitation
 link is always shown to the admin as well, so email is optional.
@@ -184,6 +189,17 @@ curl -H "Authorization: Bearer $KEY" -X PATCH -H 'Content-Type: application/json
   -d '{"title":"Hero","tags":["home"]}' http://localhost:8000/api/v1/assets/12
 curl -H "Authorization: Bearer $KEY" -X DELETE http://localhost:8000/api/v1/assets/12
 curl -H "Authorization: Bearer $KEY" http://localhost:8000/api/v1/folders
+```
+
+With `DAM_DYNAMIC_IMAGES=true`, a key with the `fetch-images` permission signs Dynamic Image
+Transformation URLs. The source is `storage` (`location_id` of one of the organization's storage locations, and `path`),
+`s3` (`bucket`, `key`, optional `region` and `endpoint`), `url`, or `local` (`path` under
+`DAM_DYNAMIC_LOCAL_ROOT`):
+
+```sh
+curl -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+  -d '{"source":"s3","bucket":"photos","key":"summer/beach.jpg","transformation":"c_fill,w_600,h_400/f_webp"}' \
+  http://localhost:8000/api/v1/dynamic-images
 ```
 
 ## Development

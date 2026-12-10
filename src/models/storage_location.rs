@@ -55,7 +55,14 @@ pub struct StorageLocation {
     pub updated_at: Timestamp,
 }
 
-static DISKS: LazyLock<Mutex<HashMap<(u64, i64), Disk>>> = LazyLock::new(Default::default);
+/// A location's disk, with the version of the settings it was built from.
+struct CachedDisk {
+    version: i64,
+    settings: StorageSettings,
+    disk: Disk,
+}
+
+static DISKS: LazyLock<Mutex<HashMap<u64, CachedDisk>>> = LazyLock::new(Default::default);
 
 impl StorageLocation {
     /// Where an organization's new uploads go.
@@ -68,16 +75,25 @@ impl StorageLocation {
 
     /// The disk this location reads and writes, built once per version of its settings.
     pub fn disk(&self) -> laravel::Result<Disk> {
-        let key = (self.id, self.updated_at.as_millisecond());
+        let version = self.updated_at.as_millisecond();
         let mut disks = DISKS.lock().unwrap_or_else(PoisonError::into_inner);
 
-        if let Some(disk) = disks.get(&key) {
-            return Ok(disk.clone());
+        if let Some(cached) = disks.get(&self.id)
+            && cached.version == version
+            && cached.settings == self.settings
+        {
+            return Ok(cached.disk.clone());
         }
 
         let disk = self.build_disk()?;
-        disks.retain(|(id, _), _| *id != self.id);
-        disks.insert(key, disk.clone());
+        disks.insert(
+            self.id,
+            CachedDisk {
+                version,
+                settings: self.settings.clone(),
+                disk: disk.clone(),
+            },
+        );
 
         Ok(disk)
     }

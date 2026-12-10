@@ -4,8 +4,9 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 
 use crate::actions::derivatives;
-use crate::http::resources::AssetResource;
+use crate::http::resources::{AssetResource, PresetResource};
 use crate::models::{Asset, Organization, Permission, Preset, User};
+use crate::rules::ValidTransformation;
 use crate::support::transformations::Transformation;
 
 #[laravel::input]
@@ -14,7 +15,7 @@ pub struct PresetForm {
     #[transform(lowercase)]
     #[validate(required, max_length(64), regex(r"\A[a-z0-9_-]+\z"))]
     name: String,
-    #[validate(required, max_length(1000))]
+    #[validate(bail, required, max_length(1000), ValidTransformation::without_presets())]
     transformation: String,
     #[validate(max_length(1000))]
     description: Option<String>,
@@ -24,11 +25,7 @@ pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {
     user.authorize(Permission::ViewAssets, ()).await?;
     let organization_id = Organization::current_id()?;
 
-    let presets = Preset::query()
-        .filter(Preset::organization_id.eq(organization_id))
-        .order_by(Preset::name)
-        .get()
-        .await?;
+    let presets = Preset::for_organization(organization_id).await?;
     let samples = Asset::query()
         .filter(Asset::organization_id.eq(organization_id) & Asset::is_active())
         .filter(Asset::extension.is_in(["jpg", "png", "webp", "gif"]))
@@ -39,13 +36,16 @@ pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {
 
     Ok(inertia::render(
         "Presets/Index",
-        props! { presets, samples => AssetResource::many(samples).await? },
+        props! {
+            presets => presets.into_iter().map(PresetResource::new).collect::<Vec<_>>(),
+            samples => AssetResource::many(samples).await?,
+        },
     ))
 }
 
 pub async fn store(Valid(form): Valid<PresetForm>) -> laravel::Result<Redirect> {
     let organization_id = Organization::current_id()?;
-    let transformation = validated_transformation(&form.transformation)?;
+    let transformation = Transformation::parse(&form.transformation)?.to_string();
     let taken = Preset::query()
         .filter(Preset::organization_id.eq(organization_id) & Preset::name.eq(&form.name))
         .exists()
@@ -72,7 +72,7 @@ pub async fn update(
     Valid(form): Valid<PresetForm>,
 ) -> laravel::Result<Redirect> {
     user.authorize(Permission::ManagePresets, &preset).await?;
-    let transformation = validated_transformation(&form.transformation)?;
+    let transformation = Transformation::parse(&form.transformation)?.to_string();
     let taken = Preset::query()
         .filter(Preset::organization_id.eq(preset.organization_id))
         .filter(Preset::name.eq(&form.name) & Preset::id.ne(preset.id))
@@ -104,22 +104,6 @@ pub async fn destroy(user: Authenticated<User>, preset: Preset) -> laravel::Resu
     inertia::flash("toast", "Preset deleted.")?;
 
     Ok(redirect!(index))
-}
-
-/// Parses a preset's transformation into its canonical form, which can't name other presets.
-fn validated_transformation(input: &str) -> laravel::Result<String> {
-    let parsed = match Transformation::parse(input) {
-        Ok(parsed) => parsed,
-        Err(error) => invalid!(transformation => error.to_string()),
-    };
-    if parsed.is_empty() {
-        invalid!(transformation => "The transformation needs at least one parameter.");
-    }
-    if !parsed.preset_names().is_empty() {
-        invalid!(transformation => "A preset can't use another preset.");
-    }
-
-    Ok(parsed.to_string())
 }
 
 #[cfg(test)]

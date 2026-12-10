@@ -8,17 +8,24 @@
 use std::collections::HashMap;
 use std::fmt;
 
+use laravel::errors::Status;
+use serde::ser::SerializeMap;
+use serde::{Serialize, Serializer};
+
 /// The largest width or height any parameter may name, before the configured limit applies.
 const HARD_DIMENSION_LIMIT: u32 = 10_000;
 
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Status)]
 #[error("{0}")]
+#[status(422)]
 pub struct InvalidTransformation(pub String);
 
 fn invalid(message: impl Into<String>) -> InvalidTransformation {
     InvalidTransformation(message.into())
 }
 
+/// Serializes as its canonical string. Its [`Step`]s serialize as objects, the shape the
+/// transformation editor works with.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Transformation {
     pub steps: Vec<Step>,
@@ -30,25 +37,39 @@ pub enum Step {
     Operations(Operations),
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Operations {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub crop: Option<Crop>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub gravity: Option<Gravity>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub aspect_ratio: Option<AspectRatio>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub width: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub height: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub x: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub y: Option<u32>,
     /// The device pixel ratio in tenths, so `dpr_1.5` is `15`.
+    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "serialize_dpr")]
     pub dpr: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub angle: Option<Angle>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub effects: Vec<Effect>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub background: Option<Rgb>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub quality: Option<Quality>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub format: Option<Format>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Crop {
     Scale,
     Fit,
@@ -58,7 +79,8 @@ pub enum Crop {
     Crop,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Gravity {
     #[default]
     Center,
@@ -106,7 +128,8 @@ pub enum Quality {
     Value(u8),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Format {
     Auto,
     Jpg,
@@ -154,6 +177,27 @@ impl Transformation {
                 Step::Operations(_) => None,
             })
             .collect()
+    }
+
+    /// The output format the chain's own steps fix, where later steps win; `f_auto` fixes none.
+    pub fn fixed_format(&self) -> Option<Format> {
+        self.steps
+            .iter()
+            .rev()
+            .find_map(|step| match step {
+                Step::Operations(operations) => operations.format,
+                Step::Preset(_) => None,
+            })
+            .filter(|format| *format != Format::Auto)
+    }
+
+    /// Fails when the chain names a preset, which presets themselves may not do.
+    pub fn without_presets(self) -> Result<Self, InvalidTransformation> {
+        if self.preset_names().is_empty() {
+            Ok(self)
+        } else {
+            Err(invalid("A preset can't use another preset."))
+        }
     }
 
     /// Replaces each preset with its operations, giving the chain the image pipeline runs.
@@ -275,7 +319,7 @@ impl fmt::Display for Operations {
             params.push(format!("g_{}", gravity.name()));
         }
         if let Some(ratio) = self.aspect_ratio {
-            params.push(format!("ar_{}:{}", ratio.width, ratio.height));
+            params.push(format!("ar_{ratio}"));
         }
         if let Some(width) = self.width {
             params.push(format!("w_{width}"));
@@ -302,8 +346,8 @@ impl fmt::Display for Operations {
         for effect in &self.effects {
             params.push(format!("e_{effect}"));
         }
-        if let Some(Rgb([r, g, b])) = self.background {
-            params.push(format!("b_rgb:{r:02x}{g:02x}{b:02x}"));
+        if let Some(background) = self.background {
+            params.push(format!("b_rgb:{background}"));
         }
         if let Some(quality) = self.quality {
             params.push(match quality {
@@ -445,6 +489,12 @@ impl AspectRatio {
     }
 }
 
+impl fmt::Display for AspectRatio {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}:{}", self.width, self.height)
+    }
+}
+
 fn gcd(a: u32, b: u32) -> u32 {
     if b == 0 { a } else { gcd(b, a % b) }
 }
@@ -506,17 +556,25 @@ impl Effect {
             _ => return Err(invalid(format!("\"{name}\" isn't a supported effect."))),
         })
     }
+
+    /// The effect's name and its value, for those that take one.
+    fn parts(self) -> (&'static str, Option<i32>) {
+        match self {
+            Effect::Grayscale => ("grayscale", None),
+            Effect::Negate => ("negate", None),
+            Effect::Blur(value) => ("blur", Some(i32::from(value))),
+            Effect::Sharpen(value) => ("sharpen", Some(i32::from(value))),
+            Effect::Brightness(value) => ("brightness", Some(i32::from(value))),
+            Effect::Contrast(value) => ("contrast", Some(i32::from(value))),
+        }
+    }
 }
 
 impl fmt::Display for Effect {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Effect::Grayscale => f.write_str("grayscale"),
-            Effect::Negate => f.write_str("negate"),
-            Effect::Blur(value) => write!(f, "blur:{value}"),
-            Effect::Sharpen(value) => write!(f, "sharpen:{value}"),
-            Effect::Brightness(value) => write!(f, "brightness:{value}"),
-            Effect::Contrast(value) => write!(f, "contrast:{value}"),
+        match self.parts() {
+            (name, Some(value)) => write!(f, "{name}:{value}"),
+            (name, None) => f.write_str(name),
         }
     }
 }
@@ -539,6 +597,13 @@ impl Rgb {
 
         let channel = |range: std::ops::Range<usize>| u8::from_str_radix(&hex[range], 16).map_err(|_| error());
         Ok(Rgb([channel(0..2)?, channel(2..4)?, channel(4..6)?]))
+    }
+}
+
+impl fmt::Display for Rgb {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Rgb([r, g, b]) = self;
+        write!(f, "{r:02x}{g:02x}{b:02x}")
     }
 }
 
@@ -590,6 +655,71 @@ impl Format {
             Format::Webp => "webp",
             Format::Avif => "avif",
             Format::Gif => "gif",
+        }
+    }
+}
+
+impl Serialize for Transformation {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(self)
+    }
+}
+
+impl Serialize for Step {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Step::Preset(name) => {
+                let mut map = serializer.serialize_map(Some(1))?;
+                map.serialize_entry("preset", name)?;
+                map.end()
+            }
+            Step::Operations(operations) => operations.serialize(serializer),
+        }
+    }
+}
+
+fn serialize_dpr<S: Serializer>(dpr: &Option<u8>, serializer: S) -> Result<S::Ok, S::Error> {
+    match dpr {
+        Some(dpr) => serializer.serialize_f64(f64::from(*dpr) / 10.0),
+        None => serializer.serialize_none(),
+    }
+}
+
+impl Serialize for AspectRatio {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(self)
+    }
+}
+
+impl Serialize for Angle {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.name())
+    }
+}
+
+impl Serialize for Effect {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let (name, value) = self.parts();
+        let mut map = serializer.serialize_map(None)?;
+        map.serialize_entry("effect", name)?;
+        if let Some(value) = value {
+            map.serialize_entry("value", &value)?;
+        }
+        map.end()
+    }
+}
+
+impl Serialize for Rgb {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(self)
+    }
+}
+
+impl Serialize for Quality {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Quality::Auto => serializer.serialize_str("auto"),
+            Quality::Value(value) => serializer.serialize_u8(*value),
         }
     }
 }
@@ -749,6 +879,60 @@ mod tests {
         assert_eq!(
             output_settings(&resolved),
             (Some(Format::Webp), Some(Quality::Value(40)))
+        );
+    }
+
+    #[test]
+    fn steps_serialize_as_the_editor_shape() {
+        let parsed = Transformation::parse(
+            "t_thumb/c_fill,g_north,ar_16:9,w_400,dpr_1.5,a_hflip,e_blur:300,e_grayscale,b_rgb:ff8800,q_auto,f_webp",
+        )
+        .unwrap();
+
+        assert_eq!(
+            serde_json::to_value(&parsed.steps).unwrap(),
+            serde_json::json!([
+                { "preset": "thumb" },
+                {
+                    "crop": "fill",
+                    "gravity": "north",
+                    "aspect_ratio": "16:9",
+                    "width": 400,
+                    "dpr": 1.5,
+                    "angle": "hflip",
+                    "effects": [{ "effect": "blur", "value": 300 }, { "effect": "grayscale" }],
+                    "background": "ff8800",
+                    "quality": "auto",
+                    "format": "webp",
+                },
+            ])
+        );
+    }
+
+    #[test]
+    fn a_transformation_serializes_as_its_canonical_string() {
+        let parsed = Transformation::parse("h_50,w_100/t_thumb").unwrap();
+
+        assert_eq!(serde_json::to_value(&parsed).unwrap(), "w_100,h_50/t_thumb");
+    }
+
+    #[test]
+    fn the_last_step_with_a_format_fixes_it() {
+        let fixed = |input: &str| Transformation::parse(input).unwrap().fixed_format();
+
+        assert_eq!(fixed("f_png/w_10,f_webp/e_grayscale"), Some(Format::Webp));
+        assert_eq!(fixed("f_png/f_auto"), None);
+        assert_eq!(fixed("w_10/t_card"), None);
+    }
+
+    #[test]
+    fn presets_can_be_refused() {
+        assert!(Transformation::parse("w_10").unwrap().without_presets().is_ok());
+        assert!(
+            Transformation::parse("w_10/t_thumb")
+                .unwrap()
+                .without_presets()
+                .is_err()
         );
     }
 

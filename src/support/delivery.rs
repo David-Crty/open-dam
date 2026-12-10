@@ -1,7 +1,9 @@
-//! Delivery URLs under `/media`, shaped like `/media/{s--signature--/}{transformation/}{public_id}.{ext}`.
+//! Delivery URLs under `/media`, shaped like `/media/{s--signature--/}{transformation/}{public_id}.{ext}`
+//! for assets, and `/media/s--signature--/fetch/{transformation/}{source}.{ext}` for Dynamic Image
+//! Transformation, where `source` is a base64url [`FetchRequest`].
 //!
-//! Private assets and, when configured, ad-hoc transformations need a signature: an HMAC of the
-//! path (and of its `expires` timestamp, when one is set) under the application key.
+//! Private assets, fetches, and, when configured, ad-hoc transformations need a signature: an HMAC
+//! of the path (and of its `expires` timestamp, when one is set) under the application key.
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -10,24 +12,38 @@ use sha2::Sha256;
 
 use crate::config::dam::Dam;
 use crate::models::Visibility;
+use crate::support::sources::FetchRequest;
 use crate::support::transformations::Transformation;
 
 const SIGNATURE_LENGTH: usize = 16;
 const SECONDS_PER_DAY: i64 = 86_400;
+/// The first segment of a Dynamic Image Transformation path, which no transformation component can be.
+const FETCH: &str = "fetch";
 
 /// A delivery path, split into its parts.
 #[derive(Debug, PartialEq, Eq)]
 pub struct MediaPath {
     pub signature: Option<String>,
     pub transformation: String,
-    pub public_id: String,
-    pub extension: Option<String>,
+    pub target: MediaTarget,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum MediaTarget {
+    Asset {
+        public_id: String,
+        extension: Option<String>,
+    },
+    Fetch {
+        /// The base64url [`FetchRequest`], decoded once the signature checks out.
+        source: String,
+        extension: Option<String>,
+    },
 }
 
 impl MediaPath {
     pub fn parse(path: &str) -> Option<Self> {
         let mut segments: Vec<&str> = path.split('/').filter(|segment| !segment.is_empty()).collect();
-        let file = segments.pop()?;
 
         let signature = match segments.first() {
             Some(first) if first.starts_with("s--") && first.ends_with("--") && first.len() > 5 => {
@@ -38,25 +54,56 @@ impl MediaPath {
             _ => None,
         };
 
-        let (public_id, extension) = match file.rsplit_once('.') {
-            Some((public_id, extension)) => (public_id, Some(extension.to_ascii_lowercase())),
+        let fetch = segments.first() == Some(&FETCH);
+        if fetch {
+            segments.remove(0);
+        }
+
+        let file = segments.pop()?;
+        let (name, extension) = match file.rsplit_once('.') {
+            Some((name, extension)) => (name, Some(extension.to_ascii_lowercase())),
             None => (file, None),
         };
-        if public_id.is_empty() {
+        if name.is_empty() {
             return None;
         }
+
+        let target = if fetch {
+            MediaTarget::Fetch {
+                source: name.to_owned(),
+                extension,
+            }
+        } else {
+            MediaTarget::Asset {
+                public_id: name.to_owned(),
+                extension,
+            }
+        };
 
         Some(Self {
             signature,
             transformation: segments.join("/"),
-            public_id: public_id.to_owned(),
-            extension,
+            target,
         })
     }
 
     /// The part of the path a signature covers: everything after the signature.
     pub fn subject(&self) -> String {
-        subject(&self.transformation, &self.public_id, self.extension.as_deref())
+        match &self.target {
+            MediaTarget::Asset { public_id, extension } => {
+                subject(&self.transformation, public_id, extension.as_deref())
+            }
+            MediaTarget::Fetch { source, extension } => {
+                fetch_subject(&self.transformation, source, extension.as_deref())
+            }
+        }
+    }
+
+    /// Whether the path carries a signature that matches it and hasn't expired.
+    pub fn is_signed(&self, expires: Option<i64>) -> bool {
+        self.signature
+            .as_deref()
+            .is_some_and(|signature| verify(signature, &self.subject(), expires))
     }
 }
 
@@ -71,6 +118,14 @@ fn subject(transformation: &str, public_id: &str, extension: Option<&str>) -> St
     } else {
         format!("{transformation}/{file}")
     }
+}
+
+fn fetch_subject(transformation: &str, source: &str, extension: Option<&str>) -> String {
+    format!("{FETCH}/{}", subject(transformation, source, extension))
+}
+
+fn media_base() -> String {
+    format!("{}/media", laravel::config().app.url.trim_end_matches('/'))
 }
 
 pub fn sign(subject: &str, expires: Option<i64>) -> String {
@@ -113,7 +168,7 @@ pub fn daily_expiry() -> i64 {
 pub fn url(public_id: &str, extension: &str, transformation: &str, visibility: Visibility) -> String {
     let dam = Dam::current();
     let subject = subject(transformation, public_id, Some(extension));
-    let base = format!("{}/media", laravel::config().app.url.trim_end_matches('/'));
+    let base = media_base();
 
     if visibility == Visibility::Private {
         let expires = daily_expiry();
@@ -130,6 +185,14 @@ pub fn url(public_id: &str, extension: &str, transformation: &str, visibility: V
     format!("{base}/{subject}")
 }
 
+/// Builds the signed URL that fetches a source and transforms it. Fetch URLs never expire: the
+/// output is kept, so a URL that keeps working costs nothing after its first request.
+pub fn fetch_url(request: &FetchRequest, transformation: &str, extension: Option<&str>) -> String {
+    let subject = fetch_subject(transformation, &request.encode(), extension);
+
+    format!("{}/s--{}--/{subject}", media_base(), sign(&subject, None))
+}
+
 /// Whether a public URL with this transformation must be signed.
 pub fn needs_signature(transformation: &str, dam: &Dam) -> bool {
     dam.signed_transformations && Transformation::parse(transformation).is_ok_and(|parsed| !parsed.is_presets_only())
@@ -139,14 +202,20 @@ pub fn needs_signature(transformation: &str, dam: &Dam) -> bool {
 mod tests {
     use super::*;
 
+    fn asset(public_id: &str, extension: &str) -> MediaTarget {
+        MediaTarget::Asset {
+            public_id: public_id.to_owned(),
+            extension: Some(extension.to_owned()),
+        }
+    }
+
     #[test]
     fn it_parses_a_plain_path() {
         let path = MediaPath::parse("hero-ab12cd.jpg").unwrap();
 
         assert_eq!(path.signature, None);
         assert_eq!(path.transformation, "");
-        assert_eq!(path.public_id, "hero-ab12cd");
-        assert_eq!(path.extension.as_deref(), Some("jpg"));
+        assert_eq!(path.target, asset("hero-ab12cd", "jpg"));
         assert_eq!(path.subject(), "hero-ab12cd.jpg");
     }
 
@@ -156,8 +225,31 @@ mod tests {
 
         assert_eq!(path.signature.as_deref(), Some("AbC123_-xyz"));
         assert_eq!(path.transformation, "c_fill,w_100/e_grayscale");
-        assert_eq!(path.extension.as_deref(), Some("webp"));
+        assert_eq!(path.target, asset("hero", "webp"));
         assert_eq!(path.subject(), "c_fill,w_100/e_grayscale/hero.webp");
+    }
+
+    #[test]
+    fn a_public_id_may_contain_underscores() {
+        let path = MediaPath::parse("w_100/summer_sale-ab12cd.jpg").unwrap();
+
+        assert_eq!(path.transformation, "w_100");
+        assert_eq!(path.target, asset("summer_sale-ab12cd", "jpg"));
+    }
+
+    #[test]
+    fn fetch_paths_carry_the_source_last() {
+        let path = MediaPath::parse("s--sig--/fetch/c_fill,w_100/t_card/eyJvcmciOjF9.webp").unwrap();
+
+        assert_eq!(path.transformation, "c_fill,w_100/t_card");
+        assert_eq!(
+            path.target,
+            MediaTarget::Fetch {
+                source: "eyJvcmciOjF9".to_owned(),
+                extension: Some("webp".to_owned()),
+            }
+        );
+        assert_eq!(path.subject(), "fetch/c_fill,w_100/t_card/eyJvcmciOjF9.webp");
     }
 
     #[test]

@@ -15,6 +15,24 @@ pub struct Preset {
     pub updated_at: Timestamp,
 }
 
+impl Preset {
+    /// An organization's presets, by name.
+    pub async fn for_organization(organization_id: u64) -> laravel::Result<Vec<Preset>> {
+        Preset::query()
+            .filter(Preset::organization_id.eq(organization_id))
+            .order_by(Preset::name)
+            .get()
+            .await
+    }
+
+    /// The names of an organization's presets, which is all the transformation editor needs.
+    pub async fn names_for(organization_id: u64) -> laravel::Result<Vec<String>> {
+        let presets = Self::for_organization(organization_id).await?;
+
+        Ok(presets.into_iter().map(|preset| preset.name).collect())
+    }
+}
+
 impl Owned for Preset {
     fn organization_id(&self) -> u64 {
         self.organization_id

@@ -1,5 +1,6 @@
 mod api;
 mod assets;
+mod dynamic_images;
 mod folders;
 mod invitations;
 mod library;

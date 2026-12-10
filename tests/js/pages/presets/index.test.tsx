@@ -32,14 +32,17 @@ describe('presets', () => {
         await user.click(screen.getByRole('button', { name: 'New preset' }));
         const dialog = within(screen.getByRole('dialog'));
         await user.type(dialog.getByLabelText('Name'), 'Card');
-        await user.clear(dialog.getByLabelText('Transformation'));
-        await user.type(dialog.getByLabelText('Transformation'), 'c_fill,w_600,h_400');
+        await user.clear(dialog.getByLabelText('Width (px)'));
+        await user.type(dialog.getByLabelText('Width (px)'), '600');
+        await user.click(dialog.getByRole('switch', { name: 'Grayscale' }));
+        expect(dialog.getByText('c_fill,w_600,h_400,e_grayscale')).toBeInTheDocument();
+        expect(dialog.queryByRole('button', { name: 'Add preset' })).not.toBeInTheDocument();
         await user.click(dialog.getByRole('button', { name: 'Create preset' }));
 
         expect(lastVisit(visit)).toEqual({
             url: '/presets',
             method: 'post',
-            data: { name: 'card', transformation: 'c_fill,w_600,h_400', description: '' },
+            data: { name: 'card', transformation: 'c_fill,w_600,h_400,e_grayscale', description: '' },
         });
     });
 
@@ -48,8 +51,14 @@ describe('presets', () => {
         const card = () => within(screen.getByText('t_thumbnail').closest('[data-slot="card"]') as HTMLElement);
 
         await user.click(card().getByRole('button', { name: 'Edit' }));
-        await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save preset' }));
-        expect(lastVisit(visit)).toEqual(expect.objectContaining({ url: `/presets/${thumbnail.id}`, method: 'put' }));
+        const dialog = within(screen.getByRole('dialog'));
+        expect(dialog.getByLabelText('Width (px)')).toHaveValue('300');
+        await user.click(dialog.getByRole('button', { name: 'Save preset' }));
+        expect(lastVisit(visit)).toEqual({
+            url: `/presets/${thumbnail.id}`,
+            method: 'put',
+            data: { name: 'thumbnail', transformation: 'c_fill,w_300,h_300', description: 'Square thumbnail' },
+        });
 
         await user.keyboard('{Escape}');
         await user.click(card().getByRole('button', { name: 'Delete' }));

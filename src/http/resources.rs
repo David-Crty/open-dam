@@ -1,4 +1,4 @@
-//! The JSON shapes the pages and the API send for assets, with their delivery URLs.
+//! The JSON shapes the pages and the API send for assets, with their delivery URLs, and for presets.
 
 use std::collections::HashMap;
 
@@ -7,8 +7,9 @@ use serde::Serialize;
 
 use crate::actions::derivatives::THUMBNAIL;
 use crate::config::dam::Dam;
-use crate::models::{Asset, AssetKind, Folder, Visibility};
+use crate::models::{Asset, AssetKind, Folder, Preset, Visibility};
 use crate::support::delivery;
+use crate::support::transformations::{Step, Transformation};
 
 /// The transformation for large previews on detail and share pages.
 pub const PREVIEW: &str = "c_limit,w_1600,h_1600,f_auto";
@@ -138,5 +139,23 @@ impl Visibilities {
             .folder_id
             .and_then(|id| self.folders.get(&id).copied())
             .unwrap_or(self.default)
+    }
+}
+
+/// A preset with its transformation broken into steps, for the transformation editor.
+#[derive(Debug, Serialize)]
+pub struct PresetResource {
+    #[serde(flatten)]
+    pub preset: Preset,
+    pub steps: Vec<Step>,
+}
+
+impl PresetResource {
+    pub fn new(preset: Preset) -> Self {
+        let steps = Transformation::parse(&preset.transformation)
+            .map(|parsed| parsed.steps)
+            .unwrap_or_default();
+
+        Self { preset, steps }
     }
 }

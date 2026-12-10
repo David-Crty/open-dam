@@ -65,13 +65,10 @@ pub async fn show(user: Authenticated<User>, asset: Asset) -> laravel::Result<Pa
             })
         })
         .collect::<Vec<_>>();
-    let presets = Preset::query()
-        .filter(Preset::organization_id.eq(asset.organization_id))
-        .order_by(Preset::name)
-        .get()
-        .await?;
+    let presets = Preset::names_for(asset.organization_id).await?;
     let metadata = asset.metadata.clone();
     let location = asset.location().await?.name;
+    let path = asset.path.clone();
 
     Ok(inertia::render(
         "Assets/Show",
@@ -80,6 +77,7 @@ pub async fn show(user: Authenticated<User>, asset: Asset) -> laravel::Result<Pa
             metadata,
             uploader,
             location,
+            path,
             breadcrumbs,
             shares,
             presets,
