@@ -3,12 +3,15 @@ use laravel::http::{Created, UploadedFile};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::validation::Sometimes;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::actions;
 use crate::http::handlers::library::{self, folder_tree};
 use crate::http::resources::AssetResource;
-use crate::models::{Asset, Folder, Organization, Permission, Preset, ShareLink, StorageLocation, User};
+use crate::models::{
+    Asset, Folder, Organization, OrganizationSettings, Permission, Preset, ShareLink, StorageLocation, User, Visibility,
+};
+use crate::support::delivery;
 
 #[laravel::input]
 #[validate(authorize(Permission::UploadAssets))]
@@ -65,7 +68,9 @@ pub async fn show(user: Authenticated<User>, asset: Asset) -> laravel::Result<Pa
             })
         })
         .collect::<Vec<_>>();
-    let presets = Preset::names_for(asset.organization_id).await?;
+    let visibility = asset.visibility().await?;
+    let settings = OrganizationSettings::of(asset.organization_id).await?;
+    let presets = preset_links(&asset, visibility, &settings).await?;
     let metadata = asset.metadata.clone();
     let location = asset.location().await?.name;
     let path = asset.path.clone();
@@ -73,7 +78,7 @@ pub async fn show(user: Authenticated<User>, asset: Asset) -> laravel::Result<Pa
     Ok(inertia::render(
         "Assets/Show",
         props! {
-            asset => AssetResource::one(asset).await?,
+            asset => AssetResource::new(asset, visibility, &settings),
             metadata,
             uploader,
             location,
@@ -84,6 +89,31 @@ pub async fn show(user: Authenticated<User>, asset: Asset) -> laravel::Result<Pa
             tree => folder_tree().await?,
         },
     ))
+}
+
+/// The asset's delivery URL through each of its organization's presets, signed when it must be.
+async fn preset_links(
+    asset: &Asset,
+    visibility: Visibility,
+    settings: &OrganizationSettings,
+) -> laravel::Result<Vec<Value>> {
+    if !asset.is_transformable() {
+        return Ok(Vec::new());
+    }
+
+    let presets = Preset::for_organization(asset.organization_id).await?;
+
+    Ok(presets
+        .into_iter()
+        .map(|preset| {
+            let transformation = format!("t_{}", preset.name);
+            json!({
+                "name": preset.name,
+                "transformation": preset.transformation,
+                "url": delivery::url(&asset.public_id, &asset.extension, &transformation, visibility, settings),
+            })
+        })
+        .collect())
 }
 
 /// Receives one uploaded file. The library uploads files one request at a time to show progress.

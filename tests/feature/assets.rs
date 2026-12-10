@@ -128,7 +128,35 @@ async fn the_asset_page_shows_details_and_urls(app: Application) -> laravel::Res
         .equals("path", asset.path.as_str())
         .satisfies("asset.urls.original", |url: String| {
             url.ends_with(&format!("/media/{}.jpg", asset.public_id))
+        })
+        .equals("presets.0.name", "thumbnail")
+        .satisfies("presets.0.url", |url: String| {
+            url.ends_with(&format!("/media/t_thumbnail/{}.jpg", asset.public_id))
         });
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn private_assets_get_preset_links_that_work(app: Application) -> laravel::Result<()> {
+    let editor = crate::editor().await?;
+    crate::storage().await?;
+    let folder = Folder::factory().private().create().await?;
+    let asset = crate::upload(&app, &editor, Some(&folder)).await?;
+    create!(Preset::factory() { name: "tiny", transformation: "w_10" }).await?;
+
+    let response = app.get(format!("/assets/{}", asset.id)).acting_as(&editor).await;
+    crate::export_page_fixture(&response, "private");
+
+    let link = response.assert_inertia().page().props["presets"][0]["url"]
+        .as_str()
+        .expect("the page links the preset")
+        .to_owned();
+    let path = link
+        .split_once("/media/")
+        .map(|(_, path)| format!("/media/{path}"))
+        .unwrap();
+    app.get(&path).await.assert_ok();
 
     Ok(())
 }

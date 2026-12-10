@@ -3,6 +3,7 @@ import { act, screen, within } from '@testing-library/react';
 import { fakeHttp, lastRequest, settleHttp } from '@tests/fake-http';
 import { props, shared } from '@tests/fixtures/Assets/Show/default';
 import { props as documentProps, shared as viewerShared } from '@tests/fixtures/Assets/Show/document';
+import { props as privateProps, shared as privateShared } from '@tests/fixtures/Assets/Show/private';
 import { lastVisit, lastVisitOptions, renderPage } from '@tests/render-page';
 import AssetShow from '@/pages/Assets/Show';
 
@@ -18,6 +19,11 @@ async function previewLoaded() {
 function render() {
     const request = fakeHttp(() => preview('http://localhost/media/c_limit,w_800,f_auto/beach.jpg'));
     return { request, ...renderPage(AssetShow, { props, shared, url: `/assets/${asset.id}` }) };
+}
+
+async function openTransform(user: ReturnType<typeof render>['user']) {
+    await user.click(screen.getByRole('button', { name: 'Transform' }));
+    await previewLoaded();
 }
 
 describe('asset page', () => {
@@ -65,6 +71,9 @@ describe('asset page', () => {
     it('builds a transformation and shows its signed preview URL', async () => {
         const { user, request } = render();
         await previewLoaded();
+        expect(request).not.toHaveBeenCalled();
+
+        await openTransform(user);
         expect(lastRequest(request)).toEqual({
             method: 'post',
             url: `/assets/${asset.id}/urls`,
@@ -88,31 +97,41 @@ describe('asset page', () => {
 
     it('shows why the server refused a transformation', async () => {
         fakeHttp(() => ({ status: 422, body: { message: 'w_ must be between 1 and 10000.' } }));
-        renderPage(AssetShow, { props, shared, url: `/assets/${asset.id}` });
-        await previewLoaded();
+        const { user } = renderPage(AssetShow, { props, shared, url: `/assets/${asset.id}` });
+        await openTransform(user);
 
         expect(screen.getByText('w_ must be between 1 and 10000.')).toBeInTheDocument();
     });
 
-    it('lists the original, preset, and share link URLs', async () => {
+    it('links the original, each preset, and the share links', async () => {
         const { user } = render();
         await settleHttp();
 
-        await user.click(screen.getByRole('tab', { name: 'Links' }));
+        const preset = props.presets[0]!;
+        const share = props.shares[0]!;
+        expect(screen.getByRole('link', { name: 'Open Original' })).toHaveAttribute('href', asset.urls.original);
+        expect(screen.getByRole('link', { name: `Open ${preset.name}` })).toHaveAttribute('href', preset.url);
+        expect(screen.getByText(preset.transformation)).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: `Open ${share.name}` })).toHaveAttribute('href', share.url);
 
-        expect(screen.getByText(asset.urls.original)).toBeInTheDocument();
-        expect(
-            screen.getByText(asset.urls.original.replace(`/${asset.public_id}.`, `/t_thumbnail/${asset.public_id}.`)),
-        ).toBeInTheDocument();
-        expect(screen.getByText('For the agency')).toBeInTheDocument();
-        expect(screen.getByText(props.shares[0]!.url)).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: `Copy ${preset.name} link` }));
+
+        await expect(navigator.clipboard.readText()).resolves.toBe(preset.url);
+        expect(screen.getByRole('button', { name: 'Copied' })).toBeInTheDocument();
+    });
+
+    it('says when the signed links of a private asset expire', async () => {
+        renderPage(AssetShow, { props: privateProps, shared: privateShared, url: `/assets/${privateProps.asset.id}` });
+        await settleHttp();
+
+        expect(screen.getByText('Private')).toBeInTheDocument();
+        expect(screen.getByText(/these links are signed and stop working after/)).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Open tiny' })).toHaveAttribute('href', privateProps.presets[0]!.url);
     });
 
     it('shows the EXIF data among the metadata', async () => {
-        const { user } = render();
+        render();
         await settleHttp();
-
-        await user.click(screen.getByRole('tab', { name: 'Metadata' }));
 
         expect(screen.getByText('Camera model')).toBeInTheDocument();
         expect(screen.getByText('X100V')).toBeInTheDocument();
@@ -124,7 +143,7 @@ describe('asset page', () => {
         const { user, visit } = render();
         await settleHttp();
 
-        await user.click(screen.getByRole('button', { name: 'Trash' }));
+        await user.click(screen.getByRole('button', { name: 'Move to trash' }));
         await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Move to trash' }));
 
         expect(lastVisit(visit)).toEqual({ url: `/assets/${asset.id}`, method: 'delete', data: {} });
@@ -161,11 +180,13 @@ describe('asset page', () => {
         renderPage(AssetShow, { props: documentProps, shared: viewerShared, url: `/assets/${documentProps.asset.id}` });
         await settleHttp();
 
-        expect(screen.queryByRole('tab', { name: 'Transform' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Transform' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('heading', { name: 'Presets' })).not.toBeInTheDocument();
         expect(screen.getByText('pdf')).toBeInTheDocument();
         expect(screen.getByLabelText('Title')).toBeDisabled();
         expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'Trash' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Move to trash' })).not.toBeInTheDocument();
+        expect(screen.queryByLabelText('Tags')).not.toBeInTheDocument();
     });
 });

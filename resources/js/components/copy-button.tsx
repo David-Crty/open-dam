@@ -3,13 +3,36 @@ import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 
-export default function CopyButton({ value, label = 'Copy' }: { value: string; label?: string }) {
+export default function CopyButton({
+    value,
+    label = 'Copy',
+    iconOnly = false,
+}: {
+    value: string;
+    label?: string;
+    iconOnly?: boolean;
+}) {
     const [copied, setCopied] = useState(false);
 
     async function copy() {
         await navigator.clipboard.writeText(value);
         setCopied(true);
         setTimeout(() => setCopied(false), 1500);
+    }
+
+    if (iconOnly) {
+        return (
+            <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={copied ? 'Copied' : label}
+                title={label}
+                onClick={copy}
+            >
+                {copied ? <Check /> : <Copy />}
+            </Button>
+        );
     }
 
     return (
