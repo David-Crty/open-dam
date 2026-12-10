@@ -57,20 +57,20 @@ pub async fn database() -> laravel::Result<()> {
         Preset {
             organization_id,
             name: "thumbnail",
-            transformation: "c_fill,w_300,h_300",
-            description: "Square thumbnail"
+            transformation: "c_fill,w_300,h_300,f_auto",
+            description: "Square library thumbnail"
         },
         Preset {
             organization_id,
             name: "hero",
-            transformation: "c_fill,g_center,w_1600,h_600,q_80",
-            description: "Wide page header"
+            transformation: "c_fill,w_1600,h_900,f_auto",
+            description: "Homepage hero"
         },
         Preset {
             organization_id,
-            name: "social",
-            transformation: "c_fill,w_1200,h_630",
-            description: "Open Graph image"
+            name: "og-image",
+            transformation: "c_fill,w_1200,h_630,f_jpg",
+            description: "Social card"
         },
     ])
     .await?;
