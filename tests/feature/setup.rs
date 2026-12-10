@@ -1,4 +1,6 @@
-use app::models::{Organization, StorageLocation, User};
+use app::jobs::AnalyzeAsset;
+use app::models::{Asset, Folder, Organization, Preset, StorageLocation, User};
+use laravel::queue;
 use laravel::testing::prelude::*;
 
 #[laravel::test]
@@ -29,6 +31,34 @@ async fn setup_creates_a_super_admin_who_runs_the_default_organization(app: Appl
     assert!(admin.is_super_admin);
     assert_eq!(admin.role_in(Organization::DEFAULT_ID).await?.as_deref(), Some("admin"));
     assert!(StorageLocation::default_for(Organization::DEFAULT_ID).await?.is_some());
+    assert!(!Asset::query().exists().await?, "the library starts empty");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn setup_can_fill_the_library_with_samples(app: Application) -> laravel::Result<()> {
+    let queue = queue::fake();
+    let location = crate::storage().await?;
+
+    app.post("/setup")
+        .form([
+            ("name", "Ada"),
+            ("email", "ada@example.com"),
+            ("password", "correct-horse"),
+            ("password_confirmation", "correct-horse"),
+            ("sample_library", "1"),
+        ])
+        .await
+        .assert_redirect_to("/library");
+
+    let assets = Asset::query().get().await?;
+    assert_eq!(assets.len(), 10);
+    assert!(assets.iter().all(|asset| asset.storage_location_id == location.id));
+    assert!(location.disk()?.exists(&assets[0].path).await?);
+    assert_eq!(Folder::query().count().await?, 3);
+    assert_eq!(Preset::query().count().await?, 3);
+    queue.assert_pushed_times::<AnalyzeAsset>(10);
 
     Ok(())
 }

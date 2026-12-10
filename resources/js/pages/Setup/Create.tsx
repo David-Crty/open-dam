@@ -2,6 +2,7 @@ import { Form, Head } from '@inertiajs/react';
 
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AuthLayout from '@/layouts/auth-layout';
@@ -44,6 +45,22 @@ export default function SetupCreate() {
                                 autoComplete="new-password"
                                 required
                             />
+                        </div>
+                        <div className="flex items-start gap-2">
+                            <Checkbox
+                                id="sample_library"
+                                name="sample_library"
+                                value="1"
+                                defaultChecked
+                                className="mt-0.5"
+                            />
+                            <div className="flex flex-col gap-1">
+                                <Label htmlFor="sample_library">Add a sample library</Label>
+                                <p className="text-xs text-muted-foreground">
+                                    Ten public-domain images in three folders, and three presets to try. Delete them
+                                    whenever you like.
+                                </p>
+                            </div>
                         </div>
                         <Button type="submit" disabled={processing}>
                             Create administrator

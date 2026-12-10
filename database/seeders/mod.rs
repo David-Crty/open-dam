@@ -2,12 +2,14 @@ use laravel::db::seeder;
 use laravel::model::{create, update};
 
 use crate::actions;
-use crate::models::{Folder, InstanceSettings, Organization, Preset, User, Visibility};
+use crate::config::compose::ComposeS3;
+use crate::models::{Driver, InstanceSettings, Organization, S3Credentials, StorageLocation, StorageSettings, User};
 
+/// Development data: known logins, dynamic images open to local URLs, the compose S3 bucket as the
+/// default storage, and the sample library in it.
 #[seeder(default, without_events)]
 pub async fn database() -> laravel::Result<()> {
     let mut organization = Organization::find_or_fail(Organization::DEFAULT_ID).await?;
-    let organization_id = organization.id;
 
     InstanceSettings {
         dynamic_images: true,
@@ -20,7 +22,7 @@ pub async fn database() -> laravel::Result<()> {
     settings.dynamic_images = true;
     update!(organization { settings }).await?;
 
-    create!(User::factory().super_admin().admin() {
+    let admin = create!(User::factory().super_admin().admin() {
         name: "Admin",
         email: "admin@example.com",
     })
@@ -32,48 +34,29 @@ pub async fn database() -> laravel::Result<()> {
     .await?;
 
     actions::organizations::provide_storage(&organization).await?;
+    let s3 = laravel::config().section::<ComposeS3>().clone();
+    let mut bucket = create!(StorageLocation {
+        organization_id: organization.id,
+        name: "Compose S3",
+        driver: Driver::S3,
+        settings: (StorageSettings {
+            bucket: Some(s3.bucket.clone()),
+            endpoint: Some(format!("http://127.0.0.1:{}", s3.port)),
+            path_style: true,
+            ..StorageSettings::default()
+        }),
+    })
+    .await?;
+    bucket
+        .update()
+        .credentials(S3Credentials {
+            access_key_id: s3.access_key.clone(),
+            secret_access_key: s3.secret_key.clone(),
+        })
+        .await?;
+    bucket.make_default().await?;
 
-    let marketing = create!(Folder {
-        organization_id,
-        name: "Marketing",
-        visibility: Visibility::Public
-    })
-    .await?;
-    create!(Folder {
-        organization_id,
-        parent_id: marketing.id,
-        name: "Campaigns",
-        visibility: Visibility::Public
-    })
-    .await?;
-    create!(Folder {
-        organization_id,
-        name: "Internal",
-        visibility: Visibility::Private
-    })
-    .await?;
-
-    create!([
-        Preset {
-            organization_id,
-            name: "thumbnail",
-            transformation: "c_fill,w_300,h_300,f_auto",
-            description: "Square library thumbnail"
-        },
-        Preset {
-            organization_id,
-            name: "hero",
-            transformation: "c_fill,w_1600,h_900,f_auto",
-            description: "Homepage hero"
-        },
-        Preset {
-            organization_id,
-            name: "og-image",
-            transformation: "c_fill,w_1200,h_630,f_jpg",
-            description: "Social card"
-        },
-    ])
-    .await?;
+    actions::sample_library::install(organization.id, &admin).await?;
 
     Ok(())
 }

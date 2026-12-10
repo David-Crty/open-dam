@@ -18,6 +18,8 @@ pub struct Installation {
     email: String,
     #[validate(required, password, confirmed)]
     password: Password,
+    #[serde(default)]
+    sample_library: bool,
 }
 
 pub async fn create() -> laravel::Result<Page> {
@@ -44,9 +46,17 @@ pub async fn store(auth: Auth<User>, Valid(form): Valid<Installation>) -> larave
         .or_abort(500)?;
     admin.join(organization.id, "admin").await?;
     actions::organizations::provide_storage(&organization).await?;
+    if form.sample_library {
+        actions::sample_library::install(organization.id, &admin).await?;
+    }
 
     auth.login(&admin).await?;
-    inertia::flash("toast", "Welcome to Open DAM! Upload your first assets to get started.")?;
+    let welcome = if form.sample_library {
+        "Welcome to Open DAM! Explore the sample library, or upload your own assets."
+    } else {
+        "Welcome to Open DAM! Upload your first assets to get started."
+    };
+    inertia::flash("toast", welcome)?;
 
     Ok(redirect!(library::index))
 }

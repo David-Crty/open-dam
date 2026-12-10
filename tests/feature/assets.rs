@@ -1,3 +1,4 @@
+use app::actions;
 use app::models::{Asset, AssetKind, Derivative, Folder, Organization, Preset, ShareLink};
 use laravel::http::client::Attachment;
 use laravel::model::create;
@@ -40,6 +41,28 @@ async fn identical_uploads_share_one_stored_file(app: Application) -> laravel::R
 
     assert_ne!(first.public_id, second.public_id);
     assert_eq!(first.path, second.path);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn images_held_in_memory_are_imported_like_uploads(_app: Application) -> laravel::Result<()> {
+    let editor = crate::editor().await?;
+    let location = crate::storage().await?;
+    let image = include_bytes!("../../resources/sample-library/white-dog.png");
+
+    let asset = actions::assets::import(image, "white-dog.png", None, &editor, &location).await?;
+    let asset = Asset::find_or_fail(asset.id).await?;
+
+    assert_eq!(asset.kind, AssetKind::Image);
+    assert_eq!(
+        (asset.mime_type.as_str(), asset.extension.as_str()),
+        ("image/png", "png")
+    );
+    assert_eq!(asset.title, "white dog");
+    assert_eq!((asset.width, asset.height), (Some(600), Some(800)));
+    assert_eq!(asset.metadata["has_alpha"], true);
+    assert_eq!(location.disk()?.get(&asset.path).await?.as_ref(), image);
 
     Ok(())
 }

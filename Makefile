@@ -37,5 +37,5 @@ fmt:
 	npm run check:fix
 
 # Drops every table and reloads the demo data.
-fresh:
+fresh: up
 	cargo run -- migrate:fresh --seed

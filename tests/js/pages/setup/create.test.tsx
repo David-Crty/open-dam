@@ -22,8 +22,22 @@ describe('setup', () => {
                 email: 'ada@example.com',
                 password: 'correct-horse',
                 password_confirmation: 'correct-horse',
+                sample_library: '1',
             },
         });
+    });
+
+    it('can skip the sample library', async () => {
+        const { user, visit } = renderPage(SetupCreate, { props, shared, url: '/setup' });
+
+        await user.type(screen.getByLabelText('Name'), 'Ada');
+        await user.type(screen.getByLabelText('Email'), 'ada@example.com');
+        await user.type(screen.getByLabelText('Password'), 'correct-horse');
+        await user.type(screen.getByLabelText('Confirm password'), 'correct-horse');
+        await user.click(screen.getByLabelText('Add a sample library'));
+        await user.click(screen.getByRole('button', { name: 'Create administrator' }));
+
+        expect(lastVisit(visit)?.data).not.toHaveProperty('sample_library');
     });
 
     it('shows validation errors and clears the passwords', async () => {

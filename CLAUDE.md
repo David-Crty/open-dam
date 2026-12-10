@@ -25,6 +25,9 @@ changes, so a worktree runs its own instance beside it. From the worktree root:
   (the server ignores `PORT`), a database of its own in `DATABASE_URL`, and
   `SESSION_COOKIE=open_dam_worktree_session`. Cookies are scoped to the host, not the port, so two
   instances on `localhost` with the same cookie name log each other out and requests answer `401`.
+- The seed makes the compose S3 bucket the default storage, and renditions are stored by asset id, so
+  give the worktree a bucket of its own: set `S3_BUCKET=open-dam-<name>` in its `.env` and create it
+  with `S3_BUCKET=open-dam-<name> docker compose run --rm s3-bucket`.
 - Create the database with `docker exec open-dam-postgres-1 createdb -U open_dam open_dam_<name>`,
   then seed it as above. It lives in the compose Postgres next to the main checkout's `open_dam`, so
   clean up with `dropdb`, never by removing the container or its volume.
@@ -38,4 +41,6 @@ changes, so a worktree runs its own instance beside it. From the worktree root:
   leaving the worktree and running `git merge --ff-only worktree-<name>` in the main checkout once
   its tree is clean. A session inside a worktree can't run git against the main checkout.
 - Before removing the worktree, drop its database
-  (`docker exec open-dam-postgres-1 dropdb -U open_dam open_dam_<name>`) and `unlink node_modules`.
+  (`docker exec open-dam-postgres-1 dropdb -U open_dam open_dam_<name>`), remove its bucket
+  (`docker compose run --rm --entrypoint aws s3-bucket --endpoint-url http://s3:9000 s3 rb s3://open-dam-<name> --force`),
+  and `unlink node_modules`.

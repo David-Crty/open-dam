@@ -27,32 +27,93 @@ pub async fn upload(
 
     let checksum = checksum(file.path().to_path_buf()).await?;
     let (mime_type, extension) = detect_type(file);
-    let directory = format!("originals/{}", &checksum[..2]);
-    let name = format!("{checksum}.{extension}");
+    let (directory, name) = original_path(&checksum, &extension);
 
     let disk = location.disk()?;
     if disk.missing(&format!("{directory}/{name}")).await? {
         disk.put_file_as(&directory, file, &name).await?;
     }
 
-    let filename = match file.client_name() {
-        "" => "upload".to_owned(),
-        name => name.to_owned(),
-    };
-    let asset = create!(Asset {
-        organization_id: location.organization_id,
-        public_id: public_id_for(&filename),
-        folder_id: folder.map(|folder| folder.id),
-        storage_location_id: location.id,
-        uploaded_by: uploader.id,
+    let original = Original {
+        filename: match file.client_name() {
+            "" => "upload",
+            name => name,
+        },
         path: format!("{directory}/{name}"),
-        title: title_for(&filename),
-        filename: &filename,
-        kind: AssetKind::from_mime(&mime_type),
         mime_type: &mime_type,
         extension: &extension,
         size: file.size(),
         checksum: &checksum,
+    };
+    record(original, folder, uploader, location).await
+}
+
+/// Stores an image held in memory, such as the demo seeder's, the way [`upload`] stores a file.
+pub async fn import(
+    image: &[u8],
+    filename: &str,
+    folder: Option<&Folder>,
+    uploader: &User,
+    location: &StorageLocation,
+) -> laravel::Result<Asset> {
+    let format = image::guess_format(image)?;
+    let checksum = hex::encode(Sha256::digest(image));
+    let extension = normalize_extension(format.extensions_str()[0]);
+    let (directory, name) = original_path(&checksum, &extension);
+    let path = format!("{directory}/{name}");
+
+    let disk = location.disk()?;
+    if disk.missing(&path).await? {
+        disk.put(&path, image).await?;
+    }
+
+    let original = Original {
+        filename,
+        path,
+        mime_type: format.to_mime_type(),
+        extension: &extension,
+        size: image.len() as u64,
+        checksum: &checksum,
+    };
+    record(original, folder, uploader, location).await
+}
+
+struct Original<'a> {
+    filename: &'a str,
+    path: String,
+    mime_type: &'a str,
+    extension: &'a str,
+    size: u64,
+    checksum: &'a str,
+}
+
+fn original_path(checksum: &str, extension: &str) -> (String, String) {
+    (
+        format!("originals/{}", &checksum[..2]),
+        format!("{checksum}.{extension}"),
+    )
+}
+
+async fn record(
+    original: Original<'_>,
+    folder: Option<&Folder>,
+    uploader: &User,
+    location: &StorageLocation,
+) -> laravel::Result<Asset> {
+    let asset = create!(Asset {
+        organization_id: location.organization_id,
+        public_id: public_id_for(original.filename),
+        folder_id: folder.map(|folder| folder.id),
+        storage_location_id: location.id,
+        uploaded_by: uploader.id,
+        path: original.path,
+        title: title_for(original.filename),
+        filename: original.filename,
+        kind: AssetKind::from_mime(original.mime_type),
+        mime_type: original.mime_type,
+        extension: original.extension,
+        size: original.size,
+        checksum: original.checksum,
     })
     .await?;
 
