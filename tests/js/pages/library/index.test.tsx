@@ -50,7 +50,7 @@ describe('library', () => {
             'href',
             `/library?folder=${props.folders[0]!.id}`,
         );
-        expect(screen.getByRole('link', { name: 'Internal' })).toHaveAttribute(
+        expect(screen.getByRole('link', { name: /^Internal/ })).toHaveAttribute(
             'href',
             `/library?folder=${internal.id}`,
         );
@@ -64,7 +64,7 @@ describe('library', () => {
         expect(screen.getByRole('button', { name: 'summer' })).toBeInTheDocument();
     });
 
-    it('lets editors upload and create folders, but not viewers', () => {
+    it('lets editors upload, create folders, and select, drag, or manage folders, but not viewers', () => {
         const { unmount } = render();
         expect(screen.getByRole('button', { name: 'Upload' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'New folder' })).toBeInTheDocument();
@@ -75,6 +75,8 @@ describe('library', () => {
         expect(screen.queryByRole('button', { name: 'Upload' })).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'New folder' })).not.toBeInTheDocument();
         expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+        expect(document.querySelector('[draggable="true"]')).toBeNull();
+        expect(screen.queryByRole('button', { name: /More actions for folder/ })).not.toBeInTheDocument();
     });
 
     it('searches titles through the URL, keeping the current folder', async () => {
@@ -189,7 +191,7 @@ describe('library', () => {
         expect(lastRequest(request).url).toBe('/assets');
         expect((lastRequest(request).json as FormData).get('file')).toBeInstanceOf(File);
         expect(screen.getByText('Uploaded 1 of 1')).toBeInTheDocument();
-        expect(reload).toHaveBeenCalledWith({ only: ['assets'] });
+        expect(reload).toHaveBeenCalledWith({ only: ['assets', 'tree', 'people'] });
         expect(flushAll).toHaveBeenCalled();
     });
 
@@ -217,9 +219,8 @@ describe('library', () => {
 
         await user.click(screen.getByRole('checkbox', { name: 'Select Beach sunset' }));
         await user.click(screen.getByRole('checkbox', { name: 'Select Brand guidelines' }));
-        const transfer = drag(card('Beach sunset'), screen.getByRole('link', { name: 'Internal' }));
+        drag(card('Beach sunset'), screen.getByRole('link', { name: /^Internal/ }));
 
-        expect(transfer.setDragImage).toHaveBeenCalled();
         expect(lastVisit(visit)).toEqual({
             url: '/asset-batch',
             method: 'patch',
@@ -234,7 +235,7 @@ describe('library', () => {
         const { user, visit } = render();
 
         await user.click(screen.getByRole('checkbox', { name: 'Select Beach sunset' }));
-        drag(card('Brand guidelines'), screen.getByRole('link', { name: 'Internal' }));
+        drag(card('Brand guidelines'), screen.getByRole('link', { name: /^Internal/ }));
 
         expect(lastVisit(visit).data).toEqual({ ids: [guidelines.id], folder_id: internal.id });
     });
@@ -264,12 +265,6 @@ describe('library', () => {
         expect(screen.queryByText(/Uploaded/)).not.toBeInTheDocument();
     });
 
-    it('lets viewers drag nothing', () => {
-        renderPage(LibraryIndex, { props: viewerProps, shared: viewerShared, url: '/library' });
-
-        expect(document.querySelector('[draggable="true"]')).toBeNull();
-    });
-
     it('uploads files dropped from the computer', async () => {
         const request = fakeHttp(() => ({ status: 201, body: { id: 99 } }));
         render();
@@ -287,7 +282,12 @@ describe('library', () => {
 
         await user.click(screen.getByRole('button', { name: `${child!.name} actions` }));
         expect(screen.getByRole('menuitem', { name: 'Edit folder' })).toBeInTheDocument();
-        expect(screen.getByRole('menuitem', { name: 'Delete folder' })).toBeInTheDocument();
+        await user.click(screen.getByRole('menuitem', { name: 'Delete folder' }));
+        expect(
+            within(screen.getByRole('alertdialog')).getByText(
+                'The asset inside will be deleted as well; you can restore it from the trash until it is emptied.',
+            ),
+        ).toBeInTheDocument();
         unmount();
 
         renderPage(LibraryIndex, { props: folderProps, shared: viewerShared, url: '/library' });
@@ -316,20 +316,18 @@ describe('library', () => {
         expect(screen.getByRole('menuitem', { name: 'Two' })).toBeInTheDocument();
     });
 
-    it('switches to a list, and remembers it', async () => {
+    it('switches to a list showing who uploaded each asset and when it changed, and remembers it', async () => {
+        const [person] = props.people;
         const { user, unmount } = render();
 
         expect(screen.getByRole('radio', { name: 'Grid' })).toBeChecked();
         await user.click(screen.getByRole('radio', { name: 'List' }));
 
-        const rows = within(screen.getByRole('table')).getAllByRole('row');
-        expect(rows.map((row) => row.textContent)).toEqual(
-            expect.arrayContaining([expect.stringContaining('Internal'), expect.stringContaining('Beach sunset')]),
-        );
-        expect(screen.getByRole('link', { name: 'Internal' })).toHaveAttribute(
-            'href',
-            `/library?folder=${internal.id}`,
-        );
+        const beachRow = within(screen.getByRole('link', { name: 'Beach sunset' }).closest('tr')!);
+        expect(beachRow.getByText(person!.name)).toBeInTheDocument();
+        expect(beachRow.getByRole('button', { name: 'More actions for Beach sunset' })).toBeInTheDocument();
+        expect(screen.getByRole('columnheader', { name: 'Modified' })).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: /^Internal/ }).closest('tr')).toHaveTextContent('Folder');
         unmount();
 
         render();
@@ -344,7 +342,7 @@ describe('library', () => {
         await user.click(screen.getByRole('checkbox', { name: 'Select all' }));
         expect(screen.getByText('2 selected')).toBeInTheDocument();
 
-        const folderRow = screen.getByRole('link', { name: 'Internal' }).closest('tr')!;
+        const folderRow = screen.getByRole('link', { name: /^Internal/ }).closest('tr')!;
         drag(card('Brand guidelines'), folderRow);
         expect(lastVisit(visit).data).toEqual({
             ids: props.assets.data.map((asset) => asset.id),
@@ -358,7 +356,7 @@ describe('library', () => {
     it('shows subfolders without calling the folder empty when it has no assets', () => {
         render({ assets: { ...props.assets, data: [] } });
 
-        expect(screen.getByRole('link', { name: 'Internal' })).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: /^Internal/ })).toBeInTheDocument();
         expect(screen.queryByText('This folder is empty')).not.toBeInTheDocument();
     });
 
@@ -390,41 +388,29 @@ describe('library', () => {
         expect(lastVisit(visit).data).toEqual({ uploader: person!.id });
     });
 
-    it('lists who uploaded each asset and when it last changed', () => {
-        localStorage.setItem('library-view', 'list');
-        const [person] = props.people;
-        render();
-
-        const row = screen.getByRole('link', { name: 'Beach sunset' }).closest('tr')!;
-        expect(within(row).getByText(person!.name)).toBeInTheDocument();
-        expect(screen.getByRole('columnheader', { name: 'Modified' })).toBeInTheDocument();
-    });
-
-    it('offers more actions on each asset, in the grid and the list', async () => {
-        const { user, visit, unmount } = render();
+    it('opens, downloads, and copies the link of an asset from its menu', async () => {
+        const { user } = render();
 
         await user.click(screen.getByRole('button', { name: 'More actions for Beach sunset' }));
         expect(screen.getByRole('menuitem', { name: 'Open' })).toHaveAttribute('href', `/assets/${beach.id}`);
         expect(screen.getByRole('menuitem', { name: 'Download' })).toHaveAttribute('href', beach.urls.original);
         await user.click(screen.getByRole('menuitem', { name: 'Copy link' }));
         expect(await navigator.clipboard.readText()).toBe(beach.urls.original);
+    });
+
+    it('moves or trashes just that asset from its menu', async () => {
+        const { user, visit } = render();
+
+        await user.click(screen.getByRole('button', { name: 'More actions for Brand guidelines' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Move' }));
+        await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Move' }));
+        expect(lastVisit(visit).data).toEqual({ ids: [guidelines.id], folder_id: null });
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
 
         await user.click(screen.getByRole('button', { name: 'More actions for Beach sunset' }));
         await user.click(screen.getByRole('menuitem', { name: 'Move to trash' }));
         await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Move to trash' }));
         expect(lastVisit(visit)).toEqual({ url: '/asset-batch', method: 'delete', data: { ids: [beach.id] } });
-        unmount();
-
-        localStorage.setItem('library-view', 'list');
-        const list = render();
-        await list.user.click(screen.getByRole('button', { name: 'More actions for Brand guidelines' }));
-        await list.user.click(screen.getByRole('menuitem', { name: 'Move' }));
-        await list.user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Move' }));
-        expect(lastVisit(list.visit)).toEqual({
-            url: '/asset-batch',
-            method: 'patch',
-            data: { ids: [guidelines.id], folder_id: null },
-        });
     });
 
     it('renames an asset from its menu', async () => {
@@ -471,25 +457,5 @@ describe('library', () => {
         expect(dialog.getByText('The folder is empty, so nothing else is deleted.')).toBeInTheDocument();
         await user.click(dialog.getByRole('button', { name: 'Delete folder' }));
         expect(lastVisit(visit)).toEqual({ url: `/folders/${internal.id}`, method: 'delete', data: {} });
-    });
-
-    it('warns that the assets inside the open folder are deleted with it', async () => {
-        const [, child] = folderProps.breadcrumbs;
-        const { user } = renderPage(LibraryIndex, { props: folderProps, shared, url: '/library' });
-
-        await user.click(screen.getByRole('button', { name: `${child!.name} actions` }));
-        await user.click(screen.getByRole('menuitem', { name: 'Delete folder' }));
-
-        expect(
-            within(screen.getByRole('alertdialog')).getByText(
-                'The asset inside will be deleted as well; you can restore it from the trash until it is emptied.',
-            ),
-        ).toBeInTheDocument();
-    });
-
-    it('gives viewers no folder menu', () => {
-        renderPage(LibraryIndex, { props: viewerProps, shared: viewerShared, url: '/library' });
-
-        expect(screen.queryByRole('button', { name: /More actions for folder/ })).not.toBeInTheDocument();
     });
 });

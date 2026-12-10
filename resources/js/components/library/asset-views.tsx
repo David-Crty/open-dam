@@ -3,12 +3,13 @@ import { Check, Folder as FolderIcon, LayoutGrid, List, Lock, MoreVertical } fro
 import { type DragEvent, type ReactNode, useState } from 'react';
 
 import AssetThumbnail from '@/components/asset-thumbnail';
+import { type MoveAssets, useAssetDropTarget } from '@/components/library/asset-drag';
 import AssetMenu from '@/components/library/asset-menu';
+import FolderMenu from '@/components/library/folder-menu';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { type MoveAssets, useAssetDropTarget } from '@/hooks/use-asset-drag';
 import { formatBytes, formatDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Asset, Folder, Person } from '@/types';
@@ -20,7 +21,6 @@ export interface LibraryItems {
     assets: Asset[];
     people: Person[];
     tree: Folder[];
-    selectable: boolean;
     selected: number[];
     dragged: number[];
     onToggle: (id: number) => void;
@@ -28,8 +28,7 @@ export interface LibraryItems {
     onTag: (tag: string) => void;
     onMove?: MoveAssets;
     onTrash?: (ids: number[]) => void;
-    /** The actions menu of a folder, for people who manage folders. */
-    folderMenu?: (folder: Folder, trigger: ReactNode) => ReactNode;
+    manageFolders: boolean;
     onDragStart: (event: DragEvent, id: number) => void;
     onDragEnd: () => void;
 }
@@ -90,18 +89,32 @@ export function ViewToggle({ view, onChange }: { view: LibraryView; onChange: (v
     );
 }
 
-export function AssetGrid(items: LibraryItems) {
-    const { folders, assets, selectable, selected, dragged, onToggle, onTag, onMove, onDragStart, onDragEnd } = items;
-    const menu = (asset: Asset) => (
-        <AssetMenu asset={asset} tree={items.tree} onMove={onMove} onTrash={items.onTrash} className="-mr-1.5" />
-    );
-
+export function AssetGrid({
+    folders,
+    assets,
+    tree,
+    selected,
+    dragged,
+    onToggle,
+    onTag,
+    onMove,
+    onTrash,
+    manageFolders,
+    onDragStart,
+    onDragEnd,
+}: LibraryItems) {
     return (
         <>
             {folders.length > 0 && (
                 <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
                     {folders.map((folder) => (
-                        <FolderTile key={folder.id} folder={folder} onMove={onMove} menu={items.folderMenu} />
+                        <FolderTile
+                            key={folder.id}
+                            folder={folder}
+                            tree={tree}
+                            onMove={onMove}
+                            manageFolders={manageFolders}
+                        />
                     ))}
                 </section>
             )}
@@ -111,11 +124,19 @@ export function AssetGrid(items: LibraryItems) {
                         <AssetCard
                             key={asset.id}
                             asset={asset}
-                            selectable={selectable}
+                            selectable={Boolean(onMove || onTrash)}
                             selected={selected.includes(asset.id)}
                             onToggle={() => onToggle(asset.id)}
                             onTag={onTag}
-                            menu={menu(asset)}
+                            menu={
+                                <AssetMenu
+                                    asset={asset}
+                                    tree={tree}
+                                    onMove={onMove}
+                                    onTrash={onTrash}
+                                    className="-mr-1.5"
+                                />
+                            }
                             draggable={onMove !== undefined}
                             dragging={dragged.includes(asset.id)}
                             onDragStart={(event) => onDragStart(event, asset.id)}
@@ -128,8 +149,23 @@ export function AssetGrid(items: LibraryItems) {
     );
 }
 
-export function AssetList(items: LibraryItems) {
-    const { folders, assets, people, selectable, selected, dragged, onToggle, onToggleAll, onTag, onMove } = items;
+export function AssetList({
+    folders,
+    assets,
+    people,
+    tree,
+    selected,
+    dragged,
+    onToggle,
+    onToggleAll,
+    onTag,
+    onMove,
+    onTrash,
+    manageFolders,
+    onDragStart,
+    onDragEnd,
+}: LibraryItems) {
+    const selectable = Boolean(onMove || onTrash);
     const uploader = (id: number | null) => people.find((person) => person.id === id)?.name ?? '—';
     const selectedHere = assets.filter((asset) => selected.includes(asset.id)).length;
 
@@ -166,9 +202,10 @@ export function AssetList(items: LibraryItems) {
                     <FolderRow
                         key={folder.id}
                         folder={folder}
+                        tree={tree}
                         selectable={selectable}
                         onMove={onMove}
-                        menu={items.folderMenu}
+                        manageFolders={manageFolders}
                     />
                 ))}
                 {assets.map((asset) => {
@@ -182,8 +219,8 @@ export function AssetList(items: LibraryItems) {
                                 dragged.includes(asset.id) && 'opacity-50',
                             )}
                             draggable={draggable}
-                            onDragStart={draggable ? (event) => items.onDragStart(event, asset.id) : undefined}
-                            onDragEnd={items.onDragEnd}
+                            onDragStart={draggable ? (event) => onDragStart(event, asset.id) : undefined}
+                            onDragEnd={onDragEnd}
                         >
                             {selectable && (
                                 <TableCell>
@@ -208,12 +245,7 @@ export function AssetList(items: LibraryItems) {
                                         <AssetThumbnail asset={asset} className="pointer-events-none" />
                                     </span>
                                     <span className="truncate">{asset.title}</span>
-                                    {asset.visibility === 'private' && (
-                                        <Lock
-                                            className="size-3.5 shrink-0 text-muted-foreground"
-                                            aria-label="Private"
-                                        />
-                                    )}
+                                    {asset.visibility === 'private' && <PrivateIcon />}
                                 </Link>
                             </TableCell>
                             <TableCell className="hidden text-muted-foreground md:table-cell">
@@ -233,7 +265,7 @@ export function AssetList(items: LibraryItems) {
                                 {formatDate(asset.updated_at)}
                             </TableCell>
                             <TableCell className="text-right">
-                                <AssetMenu asset={asset} tree={items.tree} onMove={onMove} onTrash={items.onTrash} />
+                                <AssetMenu asset={asset} tree={tree} onMove={onMove} onTrash={onTrash} />
                             </TableCell>
                         </TableRow>
                     );
@@ -243,23 +275,35 @@ export function AssetList(items: LibraryItems) {
     );
 }
 
-type FolderMenuSlot = LibraryItems['folderMenu'];
+interface FolderItem {
+    folder: Folder;
+    tree: Folder[];
+    onMove?: MoveAssets;
+    manageFolders: boolean;
+}
 
-function folderMenuButton(folder: Folder) {
+function FolderActions({ folder, tree }: { folder: Folder; tree: Folder[] }) {
     return (
-        <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={`More actions for folder ${folder.name}`}
-            title="More actions"
-            className="shrink-0 text-muted-foreground"
-        >
-            <MoreVertical />
-        </Button>
+        <FolderMenu
+            folder={folder}
+            tree={tree}
+            withOpen
+            trigger={
+                <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`More actions for folder ${folder.name}`}
+                    title="More actions"
+                    className="shrink-0 text-muted-foreground"
+                >
+                    <MoreVertical />
+                </Button>
+            }
+        />
     );
 }
 
-function FolderTile({ folder, onMove, menu }: { folder: Folder; onMove?: MoveAssets; menu?: FolderMenuSlot }) {
+function FolderTile({ folder, tree, onMove, manageFolders }: FolderItem) {
     const { over, handlers } = useAssetDropTarget(folder.id, onMove);
 
     return (
@@ -273,24 +317,14 @@ function FolderTile({ folder, onMove, menu }: { folder: Folder; onMove?: MoveAss
             <Link href={`/library?folder=${folder.id}`} className="flex min-w-0 flex-1 items-center gap-3 p-3">
                 <FolderIcon className="size-5 shrink-0 fill-muted-foreground/20 text-muted-foreground" />
                 <span className="min-w-0 flex-1 truncate font-medium">{folder.name}</span>
-                {folder.visibility === 'private' && <Lock className="size-3.5 shrink-0 text-muted-foreground" />}
+                {folder.visibility === 'private' && <PrivateIcon />}
             </Link>
-            {menu?.(folder, folderMenuButton(folder))}
+            {manageFolders && <FolderActions folder={folder} tree={tree} />}
         </div>
     );
 }
 
-function FolderRow({
-    folder,
-    selectable,
-    onMove,
-    menu,
-}: {
-    folder: Folder;
-    selectable: boolean;
-    onMove?: MoveAssets;
-    menu?: FolderMenuSlot;
-}) {
+function FolderRow({ folder, tree, onMove, manageFolders, selectable }: FolderItem & { selectable: boolean }) {
     const { over, handlers } = useAssetDropTarget(folder.id, onMove);
 
     return (
@@ -302,7 +336,7 @@ function FolderRow({
                         <FolderIcon className="size-5 fill-muted-foreground/20 text-muted-foreground" />
                     </span>
                     <span className="truncate">{folder.name}</span>
-                    {folder.visibility === 'private' && <Lock className="size-3.5 shrink-0 text-muted-foreground" />}
+                    {folder.visibility === 'private' && <PrivateIcon />}
                 </Link>
             </TableCell>
             <TableCell className="hidden md:table-cell" />
@@ -313,7 +347,9 @@ function FolderRow({
             <TableCell className="hidden text-muted-foreground md:table-cell">
                 {formatDate(folder.updated_at)}
             </TableCell>
-            <TableCell className="text-right">{menu?.(folder, folderMenuButton(folder))}</TableCell>
+            <TableCell className="text-right">
+                {manageFolders && <FolderActions folder={folder} tree={tree} />}
+            </TableCell>
         </TableRow>
     );
 }
@@ -369,7 +405,7 @@ function AssetCard({
                 </div>
             )}
             {asset.visibility === 'private' && (
-                <Lock className="absolute top-2.5 right-2.5 size-4 rounded bg-background/90 p-0.5 text-muted-foreground" />
+                <PrivateIcon className="absolute top-2.5 right-2.5 size-4 rounded bg-background/90 p-0.5" />
             )}
             <div className="flex flex-col gap-1 p-2.5">
                 <div className="flex items-center gap-1">
@@ -404,5 +440,11 @@ function Tags({ tags, onTag, className }: { tags: string[]; onTag: (tag: string)
                 </button>
             ))}
         </div>
+    );
+}
+
+function PrivateIcon({ className }: { className?: string }) {
+    return (
+        <Lock role="img" aria-label="Private" className={cn('size-3.5 shrink-0 text-muted-foreground', className)} />
     );
 }

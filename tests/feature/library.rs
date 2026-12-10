@@ -98,6 +98,10 @@ async fn filtering_by_uploader_and_modification_date(app: Application) -> larave
         [today.id, this_week.id]
     );
     assert_eq!(
+        asset_ids(&app, &ada, "modified=past_month").await,
+        [today.id, this_week.id]
+    );
+    assert_eq!(
         asset_ids(&app, &ada, "modified=this_year").await,
         [today.id, this_week.id, spring.id]
     );

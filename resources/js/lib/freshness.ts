@@ -18,7 +18,7 @@ export function keepPagesFresh(): () => void {
         router.reload();
     });
     const stopFinish = router.on('finish', (event) => {
-        if (event.detail.visit.method !== 'get') forgetPrefetchedPages();
+        if (event.detail.visit.method !== 'get') router.flushAll();
     });
 
     return () => {
@@ -26,9 +26,4 @@ export function keepPagesFresh(): () => void {
         stopNavigate();
         stopFinish();
     };
-}
-
-/** Drops every prefetched page, for changes made outside Inertia visits (uploads, JSON requests). */
-export function forgetPrefetchedPages() {
-    router.flushAll();
 }

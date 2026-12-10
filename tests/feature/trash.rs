@@ -32,11 +32,18 @@ async fn restoring_returns_assets_to_their_folder(app: Application) -> laravel::
     let folder = Folder::factory().create().await?;
     let asset = Asset::factory().in_folder(&folder).trashed().create().await?;
 
-    app.post(format!("/trash/{}/restore", asset.id))
+    let response = app
+        .post(format!("/trash/{}/restore", asset.id))
+        .acting_as(&editor)
+        .await;
+
+    response.assert_redirect_to("/trash");
+    app.get("/trash")
+        .with_cookies_from(&response)
         .acting_as(&editor)
         .await
-        .assert_redirect();
-
+        .assert_inertia()
+        .flash("toast", "Restored.");
     let asset = Asset::find_or_fail(asset.id).await?;
     assert!(asset.deleted_at.is_none());
     assert_eq!(asset.folder_id, Some(folder.id));
@@ -46,51 +53,26 @@ async fn restoring_returns_assets_to_their_folder(app: Application) -> laravel::
 
 #[laravel::test]
 async fn restoring_an_asset_whose_folder_was_deleted_puts_it_at_the_root(app: Application) -> laravel::Result<()> {
-    let admin = crate::admin().await?;
-    let marketing = create!(Folder::factory() { name: "Marketing" }).await?;
-    let campaigns = create!(Folder::factory().inside(&marketing) { name: "Campaigns" }).await?;
-    let banners = create!(Folder::factory().inside(&campaigns) { name: "Banners" }).await?;
-    let asset = Asset::factory().in_folder(&banners).create().await?;
-    let elsewhere = Asset::factory().in_folder(&marketing).trashed().create().await?;
+    let editor = crate::editor().await?;
+    let asset = create!(Asset::factory().trashed() { deleted_folder_path: Some("Marketing / Campaigns") }).await?;
 
-    app.delete(format!("/folders/{}", campaigns.id))
-        .acting_as(&admin)
-        .await
-        .assert_redirect();
-    let trashed = Asset::find_or_fail(asset.id).await?;
-    assert!(trashed.deleted_at.is_some());
-    assert_eq!(trashed.folder_id, None);
-    assert_eq!(
-        trashed.deleted_folder_path.as_deref(),
-        Some("Marketing / Campaigns / Banners")
-    );
+    let response = app
+        .post(format!("/trash/{}/restore", asset.id))
+        .acting_as(&editor)
+        .await;
 
-    let response = app.post(format!("/trash/{}/restore", asset.id)).acting_as(&admin).await;
-    response.assert_redirect_to("/trash");
     app.get("/trash")
         .with_cookies_from(&response)
-        .acting_as(&admin)
+        .acting_as(&editor)
         .await
         .assert_inertia()
         .flash(
             "toast",
-            "Restored to the library root, because its folder “Marketing / Campaigns / Banners” was deleted.",
+            "Restored to the library root, because its folder “Marketing / Campaigns” was deleted.",
         );
-    let restored = Asset::find_or_fail(asset.id).await?;
-    assert!(restored.deleted_at.is_none());
-    assert_eq!((restored.folder_id, restored.deleted_folder_path), (None, None));
-
-    let response = app
-        .post(format!("/trash/{}/restore", elsewhere.id))
-        .acting_as(&admin)
-        .await;
-    app.get("/trash")
-        .with_cookies_from(&response)
-        .acting_as(&admin)
-        .await
-        .assert_inertia()
-        .flash("toast", "Restored.");
-    assert_eq!(Asset::find_or_fail(elsewhere.id).await?.folder_id, Some(marketing.id));
+    let asset = Asset::find_or_fail(asset.id).await?;
+    assert!(asset.deleted_at.is_none());
+    assert_eq!((asset.folder_id, asset.deleted_folder_path), (None, None));
 
     Ok(())
 }

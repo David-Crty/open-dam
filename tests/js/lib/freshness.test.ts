@@ -26,20 +26,13 @@ describe('keeping pages fresh', () => {
         const reload = vi.spyOn(router, 'reload').mockImplementation(() => undefined);
 
         fire('navigate', { page: {} });
+        window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+        fire('navigate', { page: {} });
         expect(reload).not.toHaveBeenCalled();
 
         window.dispatchEvent(new PopStateEvent('popstate', { state: { page: {} } }));
         fire('navigate', { page: {} });
         fire('navigate', { page: {} });
         expect(reload).toHaveBeenCalledTimes(1);
-    });
-
-    it('ignores history changes Inertia does not restore, such as a new hash', () => {
-        const reload = vi.spyOn(router, 'reload').mockImplementation(() => undefined);
-
-        window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
-        fire('navigate', { page: {} });
-
-        expect(reload).not.toHaveBeenCalled();
     });
 });

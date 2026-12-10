@@ -1,6 +1,6 @@
 import { Link, router } from '@inertiajs/react';
 import { ExternalLink, Pencil, Share2, Trash2 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 
 import ConfirmButton from '@/components/confirm-button';
 import FolderDialog from '@/components/folder-dialog';
@@ -12,7 +12,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import type { Folder, Visibility } from '@/types';
+import type { Folder } from '@/types';
 
 /** What deleting a folder takes with it: its subfolders, and the assets in all of them. */
 export function folderContents(tree: Folder[], id: number) {
@@ -56,60 +56,57 @@ export function deleteFolderDescription({ folders, assets }: { folders: number; 
 export default function FolderMenu({
     folder,
     tree,
-    defaultVisibility,
     trigger,
     withOpen = false,
+    align = 'end',
 }: {
     folder: Folder;
     tree: Folder[];
-    defaultVisibility: Visibility;
     trigger: ReactNode;
     withOpen?: boolean;
+    align?: 'start' | 'end';
 }) {
-    const keepOpen = (event: Event) => event.preventDefault();
+    // The dialogs sit beside the menu, not in it, so choosing an item can close the menu.
+    const [dialog, setDialog] = useState<'edit' | 'share' | 'delete' | null>(null);
+    const opens = (name: 'edit' | 'share' | 'delete') => ({
+        open: dialog === name,
+        onOpenChange: (open: boolean) => setDialog(open ? name : null),
+    });
 
     return (
-        <DropdownMenu>
-            <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="min-w-44">
-                {withOpen && (
-                    <DropdownMenuItem asChild>
-                        <Link href={`/library?folder=${folder.id}`}>
-                            <ExternalLink /> Open
-                        </Link>
+        <>
+            <DropdownMenu modal={false}>
+                <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
+                <DropdownMenuContent align={align} className="min-w-44">
+                    {withOpen && (
+                        <DropdownMenuItem asChild>
+                            <Link href={`/library?folder=${folder.id}`}>
+                                <ExternalLink /> Open
+                            </Link>
+                        </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem onSelect={() => setDialog('edit')}>
+                        <Pencil /> Edit folder
                     </DropdownMenuItem>
-                )}
-                <FolderDialog
-                    folder={folder}
-                    defaultVisibility={defaultVisibility}
-                    trigger={
-                        <DropdownMenuItem onSelect={keepOpen}>
-                            <Pencil /> Edit folder
-                        </DropdownMenuItem>
-                    }
-                />
-                <ShareDialog
-                    target={{ folder_id: folder.id }}
-                    defaultName={folder.name}
-                    trigger={
-                        <DropdownMenuItem onSelect={keepOpen}>
-                            <Share2 /> Share folder
-                        </DropdownMenuItem>
-                    }
-                />
-                <DropdownMenuSeparator />
-                <ConfirmButton
-                    trigger={
-                        <DropdownMenuItem variant="destructive" onSelect={keepOpen}>
-                            <Trash2 /> Delete folder
-                        </DropdownMenuItem>
-                    }
-                    title={`Delete “${folder.name}”?`}
-                    description={deleteFolderDescription(folderContents(tree, folder.id))}
-                    action="Delete folder"
-                    onConfirm={() => router.delete(`/folders/${folder.id}`, { preserveScroll: true })}
-                />
-            </DropdownMenuContent>
-        </DropdownMenu>
+                    <DropdownMenuItem onSelect={() => setDialog('share')}>
+                        <Share2 /> Share folder
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem variant="destructive" onSelect={() => setDialog('delete')}>
+                        <Trash2 /> Delete folder
+                    </DropdownMenuItem>
+                </DropdownMenuContent>
+            </DropdownMenu>
+
+            <FolderDialog folder={folder} {...opens('edit')} />
+            <ShareDialog target={{ folder_id: folder.id }} defaultName={folder.name} {...opens('share')} />
+            <ConfirmButton
+                title={`Delete “${folder.name}”?`}
+                description={deleteFolderDescription(folderContents(tree, folder.id))}
+                action="Delete folder"
+                onConfirm={() => router.delete(`/folders/${folder.id}`, { preserveScroll: true })}
+                {...opens('delete')}
+            />
+        </>
     );
 }

@@ -16,11 +16,9 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { type MoveAssets, useAssetDropTarget } from '@/hooks/use-asset-drag';
+import { type MoveAssets, useAssetDropTarget } from '@/components/library/asset-drag';
 import { cn } from '@/lib/utils';
-import type { Folder, Visibility } from '@/types';
-
-const VISIBLE_ANCESTORS = 2;
+import type { Folder } from '@/types';
 
 /** The open folder's path as the page title; its ancestors take dropped assets, and the folder itself opens its actions. */
 export default function FolderPath({
@@ -28,18 +26,17 @@ export default function FolderPath({
     folder,
     tree,
     canManage,
-    defaultVisibility,
     onMove,
 }: {
     breadcrumbs: Folder[];
     folder: Folder | null;
     tree: Folder[];
     canManage: boolean;
-    defaultVisibility: Visibility;
     onMove?: MoveAssets;
 }) {
-    const ancestors = folder ? breadcrumbs.filter((crumb) => crumb.id !== folder.id) : [];
-    const hidden = ancestors.length > VISIBLE_ANCESTORS ? ancestors.slice(0, -1) : [];
+    const ancestors = breadcrumbs.slice(0, -1);
+    // Like Drive, a path deeper than two ancestors keeps only the parent and folds the rest.
+    const hidden = ancestors.length > 2 ? ancestors.slice(0, -1) : [];
     const shown = ancestors.slice(hidden.length);
 
     return (
@@ -75,7 +72,7 @@ export default function FolderPath({
                             <FolderMenu
                                 folder={folder}
                                 tree={tree}
-                                defaultVisibility={defaultVisibility}
+                                align="start"
                                 trigger={
                                     <Button
                                         variant="ghost"

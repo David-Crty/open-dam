@@ -1,17 +1,16 @@
-use std::collections::HashMap;
-
-use laravel::db::{self, col};
+use laravel::db::Condition;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
-use laravel::time::{Dates, Timestamp, ToSpan};
+use laravel::time::{Dates, ToSpan, ZonedDateTime};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 
 use crate::http::resources::AssetResources;
 use crate::models::{Asset, AssetKind, Folder, Organization, OrganizationSettings, Permission, User, Visibility};
 
 #[laravel::query]
+#[derive(Serialize)]
 pub struct LibraryFilters {
+    #[serde(skip_serializing)]
     pub folder: Option<u64>,
     pub q: Option<String>,
     pub kind: Option<AssetKind>,
@@ -32,17 +31,17 @@ pub enum Modified {
 }
 
 impl Modified {
-    /// The instants the filter covers, from inclusive to exclusive.
-    fn range(self) -> laravel::Result<(Timestamp, Option<Timestamp>)> {
+    fn condition(self) -> laravel::Result<Condition> {
         let now = laravel::now();
         let year = now.first_of_year()?.start_of_day()?;
+        let since = |instant: ZonedDateTime| Asset::updated_at.ge(instant.timestamp());
 
         Ok(match self {
-            Self::Today => (now.start_of_day()?.timestamp(), None),
-            Self::PastWeek => (now.minus(7.days()).timestamp(), None),
-            Self::PastMonth => (now.minus(30.days()).timestamp(), None),
-            Self::ThisYear => (year.timestamp(), None),
-            Self::LastYear => (year.minus(1.year()).timestamp(), Some(year.timestamp())),
+            Self::Today => since(now.start_of_day()?),
+            Self::PastWeek => since(now.minus(7.days())),
+            Self::PastMonth => since(now.minus(30.days())),
+            Self::ThisYear => since(year),
+            Self::LastYear => since(year.minus(1.year())) & Asset::updated_at.lt(year.timestamp()),
         })
     }
 }
@@ -99,11 +98,7 @@ pub async fn index(user: Authenticated<User>, Query(filters): Query<LibraryFilte
         query = query.filter(Asset::uploaded_by.eq(uploader));
     }
     if let Some(modified) = filters.modified {
-        let (from, until) = modified.range()?;
-        query = query.filter(Asset::updated_at.ge(from));
-        if let Some(until) = until {
-            query = query.filter(Asset::updated_at.lt(until));
-        }
+        query = query.filter(modified.condition()?);
     }
 
     let page = query
@@ -131,13 +126,7 @@ pub async fn index(user: Authenticated<User>, Query(filters): Query<LibraryFilte
             folders,
             tree,
             assets,
-            filters => json!({
-                "q": filters.q,
-                "kind": filters.kind,
-                "tag": filters.tag,
-                "uploader": filters.uploader,
-                "modified": filters.modified,
-            }),
+            filters,
             people => uploaders(organization_id).await?,
             default_visibility => settings.default_visibility,
             max_upload_mb => settings.max_upload_mb,
@@ -167,26 +156,15 @@ async fn uploaders(organization_id: u64) -> laravel::Result<Vec<Person>> {
 
 /// The current organization's folders.
 pub async fn folder_tree() -> laravel::Result<Vec<FolderNode>> {
-    let organization_id = Organization::current_id()?;
-    let counts: HashMap<u64, u64> = db::table("assets")
-        .select((col("folder_id"), col("*").count()))
-        .filter(
-            col("organization_id").eq(organization_id) & col("deleted_at").is_null() & col("folder_id").is_not_null(),
-        )
-        .group_by([col("folder_id")])
-        .get::<(u64, u64)>()
-        .await?
-        .into_iter()
-        .collect();
-
     Ok(Folder::query()
-        .filter(Folder::organization_id.eq(organization_id))
+        .filter(Folder::organization_id.eq(Organization::current_id()?))
+        .with_count(Folder::active_assets)
         .order_by(Folder::name)
         .get()
         .await?
         .into_iter()
         .map(|folder| FolderNode {
-            assets_count: counts.get(&folder.id).copied().unwrap_or_default(),
+            assets_count: folder.active_assets.count(),
             id: folder.id,
             parent_id: folder.parent_id,
             name: folder.name,

@@ -12,23 +12,27 @@ import {
     AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 
-/** Asks before running a destructive action. */
+/** Asks before running a destructive action, from `trigger` or when its parent sets `open`. */
 export default function ConfirmButton({
     trigger,
+    open,
+    onOpenChange,
     title,
     description,
     action,
     onConfirm,
 }: {
-    trigger: ReactNode;
+    trigger?: ReactNode;
+    open?: boolean;
+    onOpenChange?: (open: boolean) => void;
     title: string;
     description: ReactNode;
     action: string;
     onConfirm: () => void;
 }) {
     return (
-        <AlertDialog>
-            <AlertDialogTrigger asChild>{trigger}</AlertDialogTrigger>
+        <AlertDialog open={open} onOpenChange={onOpenChange}>
+            {trigger && <AlertDialogTrigger asChild>{trigger}</AlertDialogTrigger>}
             <AlertDialogContent>
                 <AlertDialogHeader>
                     <AlertDialogTitle>{title}</AlertDialogTitle>

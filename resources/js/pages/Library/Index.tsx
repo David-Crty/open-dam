@@ -6,13 +6,12 @@ import ConfirmButton from '@/components/confirm-button';
 import FolderDialog from '@/components/folder-dialog';
 import { AssetGrid, AssetList, type LibraryItems, useLibraryView, ViewToggle } from '@/components/library/asset-views';
 import Filters, { type LibraryFilters } from '@/components/library/filters';
-import FolderMenu from '@/components/library/folder-menu';
 import FolderPath from '@/components/library/folder-path';
 import MoveDialog from '@/components/library/move-dialog';
 import Pagination from '@/components/pagination';
 import { UploadZone } from '@/components/uploader';
 import { Button } from '@/components/ui/button';
-import { type MoveAssets, startAssetDrag } from '@/hooks/use-asset-drag';
+import { type MoveAssets, startAssetDrag } from '@/components/library/asset-drag';
 import AppLayout from '@/layouts/app-layout';
 import type { Asset, Folder, Paginated, Person, SharedProps, Visibility } from '@/types';
 
@@ -73,7 +72,6 @@ export default function LibraryIndex(props: Props) {
         folders: shownFolders,
         assets: assets.data,
         people,
-        selectable: Boolean(can?.edit_assets || can?.delete_assets),
         selected,
         dragged,
         onToggle: (id) =>
@@ -88,20 +86,11 @@ export default function LibraryIndex(props: Props) {
         tree,
         onMove: moveAssets,
         onTrash: trashAssets,
-        folderMenu: can?.manage_folders
-            ? (child, trigger) => (
-                  <FolderMenu
-                      folder={child}
-                      tree={tree}
-                      defaultVisibility={default_visibility}
-                      trigger={trigger}
-                      withOpen
-                  />
-              )
-            : undefined,
+        manageFolders: can?.manage_folders ?? false,
         onDragStart: (event, id) => {
             const ids = selected.includes(id) ? selected : [id];
             startAssetDrag(event, ids);
+            // Chrome cancels a drag when its source re-renders during dragstart.
             requestAnimationFrame(() => setDragged(ids));
         },
         onDragEnd: () => setDragged([]),
@@ -119,7 +108,6 @@ export default function LibraryIndex(props: Props) {
                                 folder={folder}
                                 tree={tree}
                                 canManage={can?.manage_folders ?? false}
-                                defaultVisibility={default_visibility}
                                 onMove={moveAssets}
                             />
                             {can?.manage_folders && (
@@ -182,12 +170,14 @@ function SelectionBar({
     onTrash?: (ids: number[]) => void;
     onClear: () => void;
 }) {
+    const count = selected.length === 1 ? '1 asset' : `${selected.length} assets`;
+
     return (
         <div className="sticky bottom-4 z-10 mx-auto flex items-center gap-2 rounded-xl border bg-popover p-2 pl-4 shadow-lg">
             <span className="text-sm font-medium">{selected.length} selected</span>
             {onMove && (
                 <MoveDialog
-                    title={`Move ${selected.length} assets`}
+                    title={`Move ${count}`}
                     tree={tree}
                     onMove={(folderId) => onMove(selected, folderId)}
                     trigger={
@@ -204,8 +194,8 @@ function SelectionBar({
                             <Trash2 /> Trash
                         </Button>
                     }
-                    title={`Move ${selected.length} assets to the trash?`}
-                    description="You can restore them from the trash until it is emptied."
+                    title={`Move ${count} to the trash?`}
+                    description="Their URLs stop working right away. You can restore them from the trash."
                     action="Move to trash"
                     onConfirm={() => onTrash(selected)}
                 />

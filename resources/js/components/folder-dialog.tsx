@@ -1,5 +1,5 @@
 import { useForm } from '@inertiajs/react';
-import { type FormEvent, type ReactNode, useState } from 'react';
+import { type FormEvent, type ReactNode } from 'react';
 
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
@@ -15,24 +15,30 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useDialogOpen } from '@/hooks/use-dialog-open';
 import type { Folder, Visibility } from '@/types';
 
 /** Creates a folder inside `parentId`, or renames `folder` and changes its visibility. */
 export default function FolderDialog({
     trigger,
+    open: openProp,
+    onOpenChange,
     folder,
     parentId,
     defaultVisibility,
 }: {
-    trigger: ReactNode;
+    trigger?: ReactNode;
+    open?: boolean;
+    onOpenChange?: (open: boolean) => void;
     folder?: Folder;
     parentId?: number | null;
-    defaultVisibility: Visibility;
+    /** The visibility a new folder starts with; an edited folder keeps its own. */
+    defaultVisibility?: Visibility;
 }) {
-    const [open, setOpen] = useState(false);
+    const [open, setOpen] = useDialogOpen(openProp, onOpenChange);
     const form = useForm({
         name: folder?.name ?? '',
-        visibility: folder?.visibility ?? defaultVisibility,
+        visibility: folder?.visibility ?? defaultVisibility ?? 'public',
         parent_id: folder ? folder.parent_id : (parentId ?? null),
     });
 
@@ -48,7 +54,7 @@ export default function FolderDialog({
 
     return (
         <Dialog open={open} onOpenChange={setOpen}>
-            <DialogTrigger asChild>{trigger}</DialogTrigger>
+            {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
             <DialogContent>
                 <form onSubmit={submit} className="flex flex-col gap-4">
                     <DialogHeader>

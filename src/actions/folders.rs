@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use laravel::db;
 use laravel::model::update;
 
 use crate::models::{Asset, Folder};
@@ -20,18 +21,21 @@ pub async fn destroy(folder: Folder) -> laravel::Result<()> {
         .map(|ancestor| ancestor.name)
         .collect();
 
-    for &id in &ids {
-        update!(Asset::query().filter(Asset::folder_id.eq(id)) {
-            deleted_folder_path: Some(path_in(&subtree, folder.id, id, &base)),
+    db::transaction(async |_| {
+        for &id in &ids {
+            update!(Asset::query().filter(Asset::folder_id.eq(id)) {
+                deleted_folder_path: Some(path_in(&subtree, folder.id, id, &base)),
+            })
+            .await?;
+        }
+        update!(Asset::query().filter(Asset::folder_id.is_in(ids.clone()) & Asset::is_active()) {
+            deleted_at: laravel::now(),
         })
         .await?;
-    }
-    update!(Asset::query().filter(Asset::folder_id.is_in(ids) & Asset::is_active()) {
-        deleted_at: laravel::now(),
+
+        folder.delete().await
     })
     .await?;
-
-    folder.delete().await?;
 
     Ok(())
 }

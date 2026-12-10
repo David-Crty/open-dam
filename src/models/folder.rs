@@ -1,9 +1,9 @@
-use laravel::model::{Faker, IntoCreate, create, factory, model};
+use laravel::model::{Faker, HasMany, IntoCreate, create, factory, model};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{Organization, Owned};
+use crate::models::{Asset, Organization, Owned};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -21,6 +21,9 @@ pub struct Folder {
     pub visibility: Visibility,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+
+    #[has_many(filter = Asset::is_active())]
+    pub active_assets: HasMany<Asset>,
 }
 
 impl Folder {

@@ -16,6 +16,7 @@ export function startAssetDrag(event: DragEvent, ids: number[]) {
         'fixed -top-96 left-0 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground shadow-md';
     document.body.append(badge);
     event.dataTransfer.setDragImage(badge, 0, 0);
+    // The browser captures the drag image after dragstart returns, so the badge must outlive it.
     requestAnimationFrame(() => badge.remove());
 }
 
@@ -23,7 +24,7 @@ export function isAssetDrag(event: DragEvent) {
     return event.dataTransfer.types.includes(ASSET_IDS);
 }
 
-export function draggedAssetIds(event: DragEvent): number[] {
+function draggedAssetIds(event: DragEvent): number[] {
     const ids: unknown = JSON.parse(event.dataTransfer.getData(ASSET_IDS) || '[]');
     return Array.isArray(ids) ? ids.filter((id): id is number => typeof id === 'number') : [];
 }
@@ -42,8 +43,8 @@ export function useAssetDropTarget(folderId: number | null, onMove?: MoveAssets)
                 event.dataTransfer.dropEffect = 'move';
                 setOver(true);
             },
-            onDragLeave() {
-                setOver(false);
+            onDragLeave(event: DragEvent) {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false);
             },
             onDrop(event: DragEvent) {
                 if (!isAssetDrag(event)) return;

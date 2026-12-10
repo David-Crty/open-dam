@@ -4,7 +4,7 @@ import { type DragEvent, type ReactNode, useCallback, useEffect, useRef, useStat
 
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
-import { isAssetDrag } from '@/hooks/use-asset-drag';
+import { isAssetDrag } from '@/components/library/asset-drag';
 import { uploadFile } from '@/lib/http';
 import { cn } from '@/lib/utils';
 
@@ -84,7 +84,7 @@ export function UploadZone({
 
     useEffect(() => {
         if (!active && finished > 0) {
-            router.reload({ only: ['assets'] });
+            router.reload({ only: ['assets', 'tree', 'people'] });
         }
     }, [active, finished]);
 

@@ -16,18 +16,23 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import { useDialogOpen } from '@/hooks/use-dialog-open';
 
 /** Creates a public link to one asset or one folder, then shows it to copy. */
 export default function ShareDialog({
     trigger,
+    open: openProp,
+    onOpenChange,
     target,
     defaultName,
 }: {
-    trigger: ReactNode;
+    trigger?: ReactNode;
+    open?: boolean;
+    onOpenChange?: (open: boolean) => void;
     target: { asset_id: number } | { folder_id: number };
     defaultName: string;
 }) {
-    const [open, setOpen] = useState(false);
+    const [open, setOpen] = useDialogOpen(openProp, onOpenChange);
     const [created, setCreated] = useState<string | null>(null);
     const form = useForm({
         name: defaultName,
@@ -62,7 +67,7 @@ export default function ShareDialog({
                 if (!next) setCreated(null);
             }}
         >
-            <DialogTrigger asChild>{trigger}</DialogTrigger>
+            {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
             <DialogContent>
                 <DialogHeader>
                     <DialogTitle>Share link</DialogTitle>
