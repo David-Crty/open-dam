@@ -4,7 +4,11 @@
 
 Open DAM isn't public yet, so:
 
-- Commit and push straight to `main`; no feature branches or pull requests.
+- Commits go straight to `main`; no feature branches or pull requests.
+- Don't commit or push after each change. Leave the work uncommitted while we iterate on a topic, so
+  one feature becomes one commit rather than a trail of follow-up fixes. When we move on to something
+  unrelated, or the uncommitted work has grown large, say that it's a good point to commit, and commit
+  and push only once asked.
 - Breaking changes are fine: URLs, JSON shapes, page props, config variables, and the database schema
   may change without compatibility shims. Edit an existing migration instead of adding one when that
   keeps the history simpler, and say that a fresh database (`make fresh`) is needed.
