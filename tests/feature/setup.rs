@@ -1,4 +1,4 @@
-use app::models::{Role, StorageLocation, User};
+use app::models::{Organization, StorageLocation, User};
 use laravel::testing::prelude::*;
 
 #[laravel::test]
@@ -11,7 +11,7 @@ async fn visitors_are_sent_to_setup_until_an_admin_exists(app: Application) {
 }
 
 #[laravel::test]
-async fn setup_creates_the_first_administrator_and_local_storage(app: Application) -> laravel::Result<()> {
+async fn setup_creates_a_super_admin_who_runs_the_default_organization(app: Application) -> laravel::Result<()> {
     app.post("/setup")
         .form([
             ("name", "Ada"),
@@ -26,8 +26,9 @@ async fn setup_creates_the_first_administrator_and_local_storage(app: Applicatio
     let admin = User::first_where(User::email.eq("ada@example.com"))
         .await?
         .expect("the admin exists");
-    assert_eq!(admin.role, Role::Admin);
-    assert!(StorageLocation::default_location().await?.is_some());
+    assert!(admin.is_super_admin);
+    assert_eq!(admin.role_in(Organization::DEFAULT_ID).await?.as_deref(), Some("admin"));
+    assert!(StorageLocation::default_for(Organization::DEFAULT_ID).await?.is_some());
 
     Ok(())
 }

@@ -5,10 +5,10 @@ use laravel::storage::Disk;
 use laravel::validation::invalid;
 use serde_json::json;
 
-use crate::models::{AdminPolicy, Asset, Driver, S3Credentials, StorageLocation, StorageSettings, User};
+use crate::models::{Asset, Driver, Organization, Permission, S3Credentials, StorageLocation, StorageSettings, User};
 
 #[laravel::input]
-#[validate(authorize(AdminPolicy::administer))]
+#[validate(authorize(Permission::ManageStorage))]
 pub struct LocationForm {
     #[validate(required, max_length(255))]
     name: String,
@@ -48,6 +48,17 @@ impl LocationForm {
         }
     }
 
+    /// Only super admins may point a location at a directory on the server, which every organization shares.
+    fn ensure_allowed_for(&self, user: &User, current: Option<&StorageLocation>) -> laravel::Result<()> {
+        let moves_disk =
+            current.is_none_or(|current| current.driver != Driver::Local || current.settings.root != self.root);
+        if self.driver == Driver::Local && moves_disk && !user.is_super_admin {
+            invalid!(driver => "Only super admins can set up local storage. Use an S3 bucket instead.");
+        }
+
+        Ok(())
+    }
+
     /// The credentials to save, keeping the current ones when the form leaves the secret blank.
     fn credentials(&self, current: Option<&S3Credentials>) -> Option<S3Credentials> {
         if self.driver != Driver::S3 {
@@ -69,9 +80,13 @@ impl LocationForm {
 }
 
 pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {
-    user.authorize(AdminPolicy::administer, ()).await?;
+    user.authorize(Permission::ManageStorage, ()).await?;
 
-    let locations = StorageLocation::query().order_by(StorageLocation::name).get().await?;
+    let locations = StorageLocation::query()
+        .filter(StorageLocation::organization_id.eq(Organization::current_id()?))
+        .order_by(StorageLocation::name)
+        .get()
+        .await?;
     let mut rows = Vec::new();
     for location in locations {
         let assets = Asset::query()
@@ -96,8 +111,15 @@ pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {
     Ok(inertia::render("Settings/Storage", props! { locations => rows }))
 }
 
-pub async fn store(Valid(form): Valid<LocationForm>) -> laravel::Result<Redirect> {
+pub async fn store(
+    Authenticated(user): Authenticated<User>,
+    Valid(form): Valid<LocationForm>,
+) -> laravel::Result<Redirect> {
+    form.ensure_allowed_for(&user, None)?;
+    let organization_id = Organization::current_id()?;
+
     let mut location = create!(StorageLocation {
+        organization_id,
         name: &form.name,
         driver: form.driver,
         settings: form.settings(),
@@ -113,7 +135,7 @@ pub async fn store(Valid(form): Valid<LocationForm>) -> laravel::Result<Redirect
         invalid!(name => format!("Open DAM couldn't write to this storage: {error}"));
     }
 
-    let has_default = StorageLocation::default_location().await?.is_some();
+    let has_default = StorageLocation::default_for(organization_id).await?.is_some();
     if form.is_default || !has_default {
         location.make_default().await?;
     }
@@ -122,7 +144,14 @@ pub async fn store(Valid(form): Valid<LocationForm>) -> laravel::Result<Redirect
     Ok(redirect!(index))
 }
 
-pub async fn update(mut location: StorageLocation, Valid(form): Valid<LocationForm>) -> laravel::Result<Redirect> {
+pub async fn update(
+    Authenticated(user): Authenticated<User>,
+    mut location: StorageLocation,
+    Valid(form): Valid<LocationForm>,
+) -> laravel::Result<Redirect> {
+    user.authorize(Permission::ManageStorage, &location).await?;
+    form.ensure_allowed_for(&user, Some(&location))?;
+
     let in_use = Asset::query()
         .filter(Asset::storage_location_id.eq(location.id))
         .exists()
@@ -156,7 +185,7 @@ pub async fn update(mut location: StorageLocation, Valid(form): Valid<LocationFo
 }
 
 pub async fn destroy(user: Authenticated<User>, location: StorageLocation) -> laravel::Result<Redirect> {
-    user.authorize(AdminPolicy::administer, ()).await?;
+    user.authorize(Permission::ManageStorage, &location).await?;
 
     if location.is_default {
         invalid!(location => "Choose another default location before deleting this one.");

@@ -3,7 +3,7 @@
 
 {% block content %}
     <h1>You're invited</h1>
-    <p>{{ inviter }} invited you to join {{ app_name }}, where your team keeps its images and files.</p>
+    <p>{{ inviter }} invited you to join {{ organization }} on {{ app_name }}, where your team keeps its images and files.</p>
     {{ mail.button("Accept the invitation", url) }}
     <p>The invitation expires in {{ days }} days.</p>
 {% endblock %}

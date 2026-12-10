@@ -12,22 +12,20 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import SettingsLayout from '@/layouts/settings-layout';
 import { formatDate, roleLabel } from '@/lib/format';
-import type { Role, SharedProps } from '@/types';
+import type { RoleSummary, SharedProps } from '@/types';
 
-interface TeamMember {
+interface Member {
     id: number;
     name: string;
     email: string;
-    role: Role;
-    email_verified_at: string | null;
-    created_at: string;
-    updated_at: string;
+    role: string | null;
 }
 
 interface Invitation {
     id: number;
+    organization_id: number;
     email: string;
-    role: Role;
+    role: string;
     invited_by: number | null;
     expires_at: string;
     accepted_at: string | null;
@@ -35,25 +33,33 @@ interface Invitation {
     updated_at: string;
 }
 
-const roles: { value: Role; description: string }[] = [
-    { value: 'admin', description: 'Everything, including the team and storage' },
-    { value: 'editor', description: 'Upload, organize, transform, and share' },
-    { value: 'viewer', description: 'Browse and download' },
-];
+const builtInDescriptions: Record<string, string> = {
+    admin: 'Everything, including members and storage',
+    editor: 'Upload, organize, transform, and share',
+    viewer: 'Browse and download',
+};
 
-export interface Props {
-    users: TeamMember[];
-    invitations: Invitation[];
+function describe(role: RoleSummary): string {
+    if (role.built_in) return builtInDescriptions[role.name] ?? '';
+    const count = role.permissions.length;
+    return `Custom role with ${count} ${count === 1 ? 'permission' : 'permissions'}`;
 }
 
-export default function Users({ users, invitations }: Props) {
+export interface Props {
+    members: Member[];
+    invitations: Invitation[];
+    roles: RoleSummary[];
+}
+
+export default function Members({ members, invitations, roles }: Props) {
     const page = usePage<SharedProps>();
-    const me = page.props.auth!.user;
+    const auth = page.props.auth!;
     const flash = page.flash as Record<string, unknown> | undefined;
     const invitationUrl = typeof flash?.invitation_url === 'string' ? flash.invitation_url : null;
+    const defaultRole = roles.some((role) => role.name === 'editor') ? 'editor' : roles[0]?.name;
 
     return (
-        <SettingsLayout title="Team">
+        <SettingsLayout title="Members">
             {invitationUrl && (
                 <Alert>
                     <AlertTitle>Invitation sent</AlertTitle>
@@ -65,8 +71,11 @@ export default function Users({ users, invitations }: Props) {
             )}
             <Card>
                 <CardHeader>
-                    <CardTitle>Invite someone</CardTitle>
-                    <CardDescription>They choose their name and password when they accept.</CardDescription>
+                    <CardTitle>Invite someone to {auth.organization.name}</CardTitle>
+                    <CardDescription>
+                        New people choose their name and password when they accept. People who already have an account
+                        join right away.
+                    </CardDescription>
                 </CardHeader>
                 <CardContent>
                     <Form
@@ -79,16 +88,16 @@ export default function Users({ users, invitations }: Props) {
                             <>
                                 <div className="flex flex-1 flex-col gap-1">
                                     <Input name="email" type="email" placeholder="name@company.com" required />
-                                    <InputError message={errors.email} />
+                                    <InputError message={errors.email ?? errors.role} />
                                 </div>
-                                <Select name="role" defaultValue="editor">
-                                    <SelectTrigger className="sm:w-36">
+                                <Select name="role" defaultValue={defaultRole}>
+                                    <SelectTrigger className="sm:w-40">
                                         <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
                                         {roles.map((role) => (
-                                            <SelectItem key={role.value} value={role.value}>
-                                                {roleLabel(role.value)}
+                                            <SelectItem key={role.id} value={role.name}>
+                                                {roleLabel(role.name)}
                                             </SelectItem>
                                         ))}
                                     </SelectContent>
@@ -101,8 +110,8 @@ export default function Users({ users, invitations }: Props) {
                     </Form>
                     <ul className="mt-4 grid gap-1 text-xs text-muted-foreground sm:grid-cols-3">
                         {roles.map((role) => (
-                            <li key={role.value}>
-                                <strong className="text-foreground">{roleLabel(role.value)}:</strong> {role.description}
+                            <li key={role.id}>
+                                <strong className="text-foreground">{roleLabel(role.name)}:</strong> {describe(role)}
                             </li>
                         ))}
                     </ul>
@@ -114,57 +123,61 @@ export default function Users({ users, invitations }: Props) {
                     <TableHeader>
                         <TableRow>
                             <TableHead>Person</TableHead>
-                            <TableHead className="w-40">Role</TableHead>
+                            <TableHead className="w-44">Role</TableHead>
                             <TableHead />
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {users.map((user) => (
-                            <TableRow key={user.id}>
+                        {members.map((member) => (
+                            <TableRow key={member.id}>
                                 <TableCell>
                                     <p className="font-medium">
-                                        {user.name}{' '}
-                                        {user.id === me.id && <span className="text-muted-foreground">(you)</span>}
+                                        {member.name}{' '}
+                                        {member.id === auth.user.id && (
+                                            <span className="text-muted-foreground">(you)</span>
+                                        )}
                                     </p>
-                                    <p className="text-xs text-muted-foreground">{user.email}</p>
+                                    <p className="text-xs text-muted-foreground">{member.email}</p>
                                 </TableCell>
                                 <TableCell>
                                     <Select
-                                        value={user.role}
-                                        disabled={user.id === me.id}
+                                        value={member.role ?? undefined}
+                                        disabled={member.id === auth.user.id}
                                         onValueChange={(role) =>
                                             router.patch(
-                                                `/settings/users/${user.id}`,
+                                                `/settings/members/${member.id}`,
                                                 { role },
                                                 { preserveScroll: true },
                                             )
                                         }
                                     >
-                                        <SelectTrigger className="w-32">
+                                        <SelectTrigger className="w-36">
                                             <SelectValue />
                                         </SelectTrigger>
                                         <SelectContent>
                                             {roles.map((role) => (
-                                                <SelectItem key={role.value} value={role.value}>
-                                                    {roleLabel(role.value)}
+                                                <SelectItem key={role.id} value={role.name}>
+                                                    {roleLabel(role.name)}
                                                 </SelectItem>
                                             ))}
                                         </SelectContent>
                                     </Select>
                                 </TableCell>
                                 <TableCell className="text-right">
-                                    {user.id !== me.id && (
+                                    {member.id !== auth.user.id && (
                                         <ConfirmButton
                                             trigger={
                                                 <Button variant="ghost" size="sm">
                                                     Remove
                                                 </Button>
                                             }
-                                            title={`Remove ${user.name}?`}
-                                            description="They lose access right away. Their uploads stay in the library."
+                                            title={`Remove ${member.name}?`}
+                                            description={`They lose access to ${auth.organization.name} right away, and so do their API keys for it. If it's their only organization, their account is deleted. Their uploads stay in the library.`}
                                             action="Remove"
                                             onConfirm={() =>
-                                                router.delete(`/settings/users/${user.id}`, { preserveScroll: true })
+                                                router.delete(`/settings/members/${member.id}`, {
+                                                    preserveScroll: true,
+                                                })
                                             }
                                         />
                                     )}

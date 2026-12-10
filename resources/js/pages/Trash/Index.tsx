@@ -15,7 +15,7 @@ export interface Props {
 }
 
 export default function TrashIndex({ assets, retention_days }: Props) {
-    const canEdit = usePage<SharedProps>().props.auth?.can.edit ?? false;
+    const canEdit = usePage<SharedProps>().props.auth?.can.delete_assets ?? false;
 
     return (
         <AppLayout header={<h1 className="text-sm font-medium">Trash</h1>}>

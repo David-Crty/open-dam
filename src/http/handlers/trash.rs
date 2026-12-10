@@ -4,11 +4,13 @@ use laravel::prelude::*;
 use crate::actions;
 use crate::config::dam::Dam;
 use crate::http::resources::{AssetResource, Visibilities};
-use crate::models::{Asset, LibraryPolicy, User};
+use crate::models::{Asset, Organization, Permission, User};
 
-pub async fn index(_user: Authenticated<User>) -> laravel::Result<Page> {
+pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {
+    user.authorize(Permission::ViewAssets, ()).await?;
+
     let page = Asset::query()
-        .filter(Asset::is_trashed())
+        .filter(Asset::organization_id.eq(Organization::current_id()?) & Asset::is_trashed())
         .order_by(Asset::deleted_at.desc())
         .order_by(Asset::id.desc())
         .paginate(48)
@@ -27,7 +29,7 @@ pub async fn index(_user: Authenticated<User>) -> laravel::Result<Page> {
 
 /// Deletes a trashed asset for good.
 pub async fn destroy(user: Authenticated<User>, asset: Asset) -> laravel::Result<Redirect> {
-    user.authorize(LibraryPolicy::edit, ()).await?;
+    user.authorize(Permission::DeleteAssets, &asset).await?;
     laravel::abort_if(asset.deleted_at.is_none(), 404)?;
 
     actions::assets::purge(asset).await?;

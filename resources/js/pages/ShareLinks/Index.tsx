@@ -33,7 +33,7 @@ export interface Props {
 }
 
 export default function ShareLinksIndex({ links }: Props) {
-    const canEdit = usePage<SharedProps>().props.auth?.can.edit ?? false;
+    const canEdit = usePage<SharedProps>().props.auth?.can.share_assets ?? false;
 
     return (
         <AppLayout header={<h1 className="text-sm font-medium">Share links</h1>}>

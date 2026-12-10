@@ -95,7 +95,7 @@ async fn the_asset_page_shows_details_and_urls(app: Application) -> laravel::Res
         analyzed_at: laravel::now(),
     })
     .await?;
-    create!(Preset {
+    create!(Preset::factory() {
         name: "thumbnail",
         transformation: "c_fill,w_300,h_300"
     })

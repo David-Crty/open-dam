@@ -12,14 +12,21 @@ import type { SharedProps } from '@/types';
 export type Props = Record<string, never>;
 
 export default function Profile() {
-    const user = usePage<SharedProps>().props.auth!.user;
+    const auth = usePage<SharedProps>().props.auth!;
+    const user = auth.user;
+    const standing = auth.role
+        ? `You're ${roleLabel(auth.role)} in ${auth.organization.name}`
+        : `You're not a member of ${auth.organization.name}`;
 
     return (
         <SettingsLayout title="Profile">
             <Card>
                 <CardHeader>
                     <CardTitle>Your details</CardTitle>
-                    <CardDescription>You're {roleLabel(user.role).toLowerCase()} on this workspace.</CardDescription>
+                    <CardDescription>
+                        {standing}
+                        {user.is_super_admin ? ', and a super admin of every organization.' : '.'}
+                    </CardDescription>
                 </CardHeader>
                 <CardContent>
                     <Form

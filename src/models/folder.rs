@@ -3,6 +3,8 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use crate::models::{Organization, Owned};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
 pub enum Visibility {
@@ -13,6 +15,7 @@ pub enum Visibility {
 #[model]
 pub struct Folder {
     pub id: u64,
+    pub organization_id: u64,
     pub parent_id: Option<u64>,
     pub name: String,
     pub visibility: Visibility,
@@ -21,10 +24,26 @@ pub struct Folder {
 }
 
 impl Folder {
-    pub async fn children_of(parent: Option<u64>) -> laravel::Result<Vec<Folder>> {
+    /// Finds a folder of the current organization, or responds with a `404`.
+    pub async fn find_current(id: u64) -> laravel::Result<Folder> {
+        Folder::query()
+            .filter(Folder::id.eq(id) & Folder::organization_id.eq(Organization::current_id()?))
+            .first_or_fail()
+            .await
+    }
+
+    /// The folder an input names, when it names one of the current organization's folders.
+    pub async fn find_current_optional(id: Option<u64>) -> laravel::Result<Option<Folder>> {
+        match id {
+            Some(id) => Ok(Some(Self::find_current(id).await?)),
+            None => Ok(None),
+        }
+    }
+
+    pub async fn children_of(organization_id: u64, parent: Option<u64>) -> laravel::Result<Vec<Folder>> {
         let filter = match parent {
             Some(id) => Folder::parent_id.eq(id),
-            None => Folder::parent_id.is_null(),
+            None => Folder::parent_id.is_null() & Folder::organization_id.eq(organization_id),
         };
 
         Folder::query().filter(filter).order_by(Folder::name).get().await
@@ -68,8 +87,13 @@ impl Folder {
         Ok(folder.ancestry().await?.iter().any(|ancestor| ancestor.id == self.id))
     }
 
-    pub async fn name_taken(parent: Option<u64>, name: &str, ignore: Option<u64>) -> laravel::Result<bool> {
-        let mut query = Folder::query().filter(Folder::name.eq(name));
+    pub async fn name_taken(
+        organization_id: u64,
+        parent: Option<u64>,
+        name: &str,
+        ignore: Option<u64>,
+    ) -> laravel::Result<bool> {
+        let mut query = Folder::query().filter(Folder::name.eq(name) & Folder::organization_id.eq(organization_id));
         query = match parent {
             Some(id) => query.filter(Folder::parent_id.eq(id)),
             None => query.filter(Folder::parent_id.is_null()),
@@ -82,12 +106,19 @@ impl Folder {
     }
 }
 
+impl Owned for Folder {
+    fn organization_id(&self) -> u64 {
+        self.organization_id
+    }
+}
+
 #[factory(Folder)]
 pub struct FolderFactory;
 
 impl FolderFactory {
     fn definition(fake: &mut Faker) -> impl IntoCreate<Folder> {
         create!(Folder {
+            organization_id: Organization::DEFAULT_ID,
             name: fake.unique().word(),
             visibility: Visibility::Public,
         })

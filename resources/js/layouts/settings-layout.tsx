@@ -7,17 +7,15 @@ import type { SharedProps } from '@/types';
 
 export default function SettingsLayout({ title, children }: { title: string; children: ReactNode }) {
     const page = usePage<SharedProps>();
-    const administer = page.props.auth?.can.administer;
+    const can = page.props.auth?.can;
     const tabs = [
-        { title: 'Profile', href: '/settings/profile' },
-        { title: 'API keys', href: '/settings/api-keys' },
-        ...(administer
-            ? [
-                  { title: 'Team', href: '/settings/users' },
-                  { title: 'Storage', href: '/settings/storage-locations' },
-              ]
-            : []),
-    ];
+        { title: 'Profile', href: '/settings/profile', visible: true },
+        { title: 'API keys', href: '/settings/api-keys', visible: true },
+        { title: 'Members', href: '/settings/members', visible: can?.manage_members },
+        { title: 'Storage', href: '/settings/storage-locations', visible: can?.manage_storage },
+        { title: 'Organizations', href: '/settings/organizations', visible: can?.administer },
+        { title: 'Roles', href: '/settings/roles', visible: can?.administer },
+    ].filter((tab) => tab.visible);
 
     return (
         <AppLayout header={<h1 className="truncate text-sm font-medium">Settings</h1>}>

@@ -1,4 +1,5 @@
-use app::models::{Asset, AssetKind, Folder, Visibility};
+use app::models::{Asset, AssetKind, Folder, Organization, Preset, ShareLink, Visibility};
+use laravel::http::client::Attachment;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
@@ -102,6 +103,96 @@ async fn editors_see_folders_assets_and_the_upload_limit(app: Application) -> la
         .has_count("assets.data", 2)
         .equals("max_upload_mb", 100);
     crate::export_page_fixture(&response, "default");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn each_organization_sees_only_its_own_library(app: Application) -> laravel::Result<()> {
+    let editor = crate::editor().await?;
+    let elsewhere = Organization::factory().create().await?;
+    let ours = Asset::factory().create().await?;
+    let theirs = create!(Asset::factory() { organization_id: elsewhere.id }).await?;
+    let their_folder = create!(Folder::factory() { organization_id: elsewhere.id }).await?;
+    create!(Preset::factory() { organization_id: elsewhere.id }).await?;
+    create!(ShareLink::factory() { organization_id: elsewhere.id, asset_id: theirs.id }).await?;
+
+    app.get("/library")
+        .acting_as(&editor)
+        .await
+        .assert_inertia()
+        .has_count("assets.data", 1)
+        .equals("assets.data.0.id", ours.id)
+        .has_count("folders", 0)
+        .has_count("tree", 0);
+    app.get("/library?q=a")
+        .acting_as(&editor)
+        .await
+        .assert_inertia()
+        .has_count("assets.data", 1);
+    app.get("/presets")
+        .acting_as(&editor)
+        .await
+        .assert_inertia()
+        .has_count("presets", 0);
+    app.get("/share-links")
+        .acting_as(&editor)
+        .await
+        .assert_inertia()
+        .has_count("links", 0);
+    app.get(format!("/library?folder={}", their_folder.id))
+        .acting_as(&editor)
+        .await
+        .assert_not_found();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn another_organizations_records_are_out_of_reach(app: Application) -> laravel::Result<()> {
+    let editor = crate::editor().await?;
+    crate::storage().await?;
+    let elsewhere = Organization::factory().create().await?;
+    let theirs = create!(Asset::factory() { organization_id: elsewhere.id }).await?;
+    let their_folder = create!(Folder::factory() { organization_id: elsewhere.id }).await?;
+
+    app.get(format!("/assets/{}", theirs.id))
+        .acting_as(&editor)
+        .await
+        .assert_not_found();
+    app.patch(format!("/assets/{}", theirs.id))
+        .acting_as(&editor)
+        .form([("title", "Mine now")])
+        .await
+        .assert_not_found();
+    app.delete(format!("/assets/{}", theirs.id))
+        .acting_as(&editor)
+        .await
+        .assert_not_found();
+    app.delete(format!("/folders/{}", their_folder.id))
+        .acting_as(&editor)
+        .await
+        .assert_not_found();
+    app.delete("/asset-batch")
+        .acting_as(&editor)
+        .json(json!({ "ids": [theirs.id] }))
+        .await
+        .assert_redirect();
+    app.post("/assets")
+        .acting_as(&editor)
+        .header("accept", "application/json")
+        .attach("file", Attachment::fake_image("logo.png", 8, 8))
+        .form([("folder_id", their_folder.id.to_string())])
+        .await
+        .assert_not_found();
+    app.post("/share-links")
+        .acting_as(&editor)
+        .form([("name", "Leak"), ("asset_id", &theirs.id.to_string())])
+        .await
+        .assert_not_found();
+
+    app.assert_model_exists(&their_folder).await;
+    assert!(Asset::find_or_fail(theirs.id).await?.deleted_at.is_none());
 
     Ok(())
 }

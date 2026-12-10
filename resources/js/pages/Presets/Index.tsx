@@ -27,7 +27,7 @@ export interface Props {
 }
 
 export default function PresetsIndex({ presets, samples }: Props) {
-    const canEdit = usePage<SharedProps>().props.auth?.can.edit ?? false;
+    const canEdit = usePage<SharedProps>().props.auth?.can.manage_presets ?? false;
     const sample = samples[0];
 
     return (

@@ -4,8 +4,9 @@ use laravel::inertia::{self, Page};
 use laravel::model::create;
 use laravel::prelude::*;
 
+use crate::actions;
 use crate::http::handlers::library;
-use crate::models::{Driver, Role, StorageLocation, StorageSettings, User};
+use crate::models::{Organization, User};
 
 #[laravel::input]
 #[validate(anyone)]
@@ -25,6 +26,7 @@ pub async fn create() -> laravel::Result<Page> {
     Ok(inertia::render("Setup/Create", ()))
 }
 
+/// Creates the first account, a super admin who administers the default organization.
 pub async fn store(auth: Auth<User>, Valid(form): Valid<Installation>) -> laravel::Result<Redirect> {
     abort_if_installed().await?;
 
@@ -32,23 +34,16 @@ pub async fn store(auth: Auth<User>, Valid(form): Valid<Installation>) -> larave
         name: &form.name,
         email: &form.email,
         password: &form.password,
-        role: Role::Admin,
+        is_super_admin: true,
         email_verified_at: laravel::now(),
     })
     .await?;
 
-    if StorageLocation::default_location().await?.is_none() {
-        create!(StorageLocation {
-            name: "Local storage",
-            driver: Driver::Local,
-            settings: (StorageSettings {
-                root: Some("storage/app/assets".to_owned()),
-                ..StorageSettings::default()
-            }),
-            is_default: true,
-        })
-        .await?;
-    }
+    let organization = Organization::first_where(Organization::is_default.eq(true))
+        .await?
+        .or_abort(500)?;
+    admin.join(organization.id, "admin").await?;
+    actions::organizations::provide_storage(&organization).await?;
 
     auth.login(&admin).await?;
     inertia::flash("toast", "Welcome to Open DAM! Upload your first assets to get started.")?;

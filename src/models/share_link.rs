@@ -2,12 +2,13 @@ use laravel::hash::PasswordHash;
 use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 
-use crate::models::{Asset, Folder, User};
+use crate::models::{Asset, Folder, Organization, Owned, User};
 
 /// A public link to one asset or one folder, optionally protected by a password or an expiry.
 #[model]
 pub struct ShareLink {
     pub id: u64,
+    pub organization_id: u64,
     #[serde(skip)]
     pub token: String,
     pub name: String,
@@ -52,12 +53,19 @@ impl ShareLink {
     }
 }
 
+impl Owned for ShareLink {
+    fn organization_id(&self) -> u64 {
+        self.organization_id
+    }
+}
+
 #[factory(ShareLink)]
 pub struct ShareLinkFactory;
 
 impl ShareLinkFactory {
     fn definition(fake: &mut Faker) -> impl IntoCreate<ShareLink> {
         create!(ShareLink {
+            organization_id: Organization::DEFAULT_ID,
             token: ShareLink::generate_token(),
             name: fake.sentence(),
         })

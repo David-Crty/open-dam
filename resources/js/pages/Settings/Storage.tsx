@@ -21,6 +21,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import SettingsLayout from '@/layouts/settings-layout';
+import type { SharedProps } from '@/types';
 
 type Driver = 'local' | 's3';
 
@@ -117,6 +118,7 @@ export default function Storage({ locations }: Props) {
 }
 
 function LocationDialog({ location, trigger }: { location?: Location; trigger: ReactNode }) {
+    const superAdmin = usePage<SharedProps>().props.auth?.user.is_super_admin ?? false;
     const [open, setOpen] = useState(false);
     const form = useForm({
         name: location?.name ?? '',
@@ -170,7 +172,9 @@ function LocationDialog({ location, trigger }: { location?: Location; trigger: R
                                 </SelectTrigger>
                                 <SelectContent>
                                     <SelectItem value="s3">S3-compatible (AWS, R2, MinIO, RustFS…)</SelectItem>
-                                    <SelectItem value="local">Local disk</SelectItem>
+                                    <SelectItem value="local" disabled={!superAdmin && location?.driver !== 'local'}>
+                                        Local disk{superAdmin ? '' : ' (super admins only)'}
+                                    </SelectItem>
                                 </SelectContent>
                             </Select>
                         </Field>
@@ -239,9 +243,12 @@ function LocationDialog({ location, trigger }: { location?: Location; trigger: R
                                     id="location-root"
                                     value={form.data.root}
                                     onChange={(e) => form.setData('root', e.target.value)}
+                                    disabled={!superAdmin}
                                 />
                                 <p className="text-xs text-muted-foreground">
-                                    Relative to the application, or an absolute path.
+                                    {superAdmin
+                                        ? 'Relative to the application, or an absolute path.'
+                                        : 'Only super admins can change where local storage lives.'}
                                 </p>
                             </Field>
                         )}

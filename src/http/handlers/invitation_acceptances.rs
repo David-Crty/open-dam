@@ -6,7 +6,8 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 
 use crate::http::handlers::library;
-use crate::models::{Invitation, User};
+use crate::http::middleware::CURRENT_ORGANIZATION;
+use crate::models::{Invitation, Organization, User};
 
 #[laravel::input]
 #[validate(anyone)]
@@ -19,15 +20,17 @@ pub struct Acceptance {
 
 pub async fn create(Params(token): Params<String>) -> laravel::Result<Page> {
     let invitation = Invitation::find_pending(&token).await?.or_abort(404)?;
+    let organization = Organization::find_or_fail(invitation.organization_id).await?;
 
     Ok(inertia::render(
         "Invitations/Accept",
-        props! { token, email => invitation.email, role => invitation.role },
+        props! { token, email => invitation.email, role => invitation.role, organization => organization.name },
     ))
 }
 
 pub async fn store(
     auth: Auth<User>,
+    session: Session,
     Params(token): Params<String>,
     Valid(form): Valid<Acceptance>,
 ) -> laravel::Result<Redirect> {
@@ -41,16 +44,17 @@ pub async fn store(
         name: &form.name,
         email: &invitation.email,
         password: &form.password,
-        role: invitation.role,
         email_verified_at: laravel::now(),
     })
     .await?;
+    user.join(invitation.organization_id, invitation.role.as_str()).await?;
     update!(invitation {
         accepted_at: laravel::now()
     })
     .await?;
 
     auth.login(&user).await?;
+    session.put(CURRENT_ORGANIZATION, invitation.organization_id);
 
     Ok(redirect!(library::index))
 }

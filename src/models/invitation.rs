@@ -1,14 +1,16 @@
 use laravel::model::{Faker, IntoCreate, create, factory, model};
 use laravel::time::{Timestamp, ToSpan};
 
-use crate::models::Role;
+use crate::models::{Organization, Owned};
 use crate::support::tokens;
 
+/// An invitation to join an organization with a role, named as the role is.
 #[model]
 pub struct Invitation {
     pub id: u64,
+    pub organization_id: u64,
     pub email: String,
-    pub role: Role,
+    pub role: String,
     #[serde(skip)]
     pub token_hash: String,
     pub invited_by: Option<u64>,
@@ -25,14 +27,23 @@ impl Invitation {
         laravel::now().timestamp() + (Self::VALID_FOR_DAYS * 24).hours()
     }
 
+    pub fn is_pending() -> laravel::db::Condition {
+        Invitation::accepted_at.is_null() & Invitation::expires_at.is_future()
+    }
+
     /// Finds the pending invitation a token belongs to.
     pub async fn find_pending(token: &str) -> laravel::Result<Option<Invitation>> {
         Invitation::query()
             .filter(Invitation::token_hash.eq(tokens::hash(token)))
-            .filter(Invitation::accepted_at.is_null())
-            .filter(Invitation::expires_at.is_future())
+            .filter(Invitation::is_pending())
             .first()
             .await
+    }
+}
+
+impl Owned for Invitation {
+    fn organization_id(&self) -> u64 {
+        self.organization_id
     }
 }
 
@@ -42,8 +53,9 @@ pub struct InvitationFactory;
 impl InvitationFactory {
     fn definition(fake: &mut Faker) -> impl IntoCreate<Invitation> {
         create!(Invitation {
+            organization_id: Organization::DEFAULT_ID,
             email: fake.unique().email(),
-            role: Role::Editor,
+            role: "editor",
             token_hash: tokens::hash(&fake.alphanumeric(40)),
             expires_at: Invitation::expiry(),
         })

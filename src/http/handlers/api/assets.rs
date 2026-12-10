@@ -5,10 +5,10 @@ use laravel::prelude::*;
 use laravel::validation::Sometimes;
 
 use crate::actions;
-use crate::http::handlers::assets::normalize_tags;
+use crate::http::handlers::assets::{normalize_tags, upload_location};
 use crate::http::handlers::library::escape_like;
 use crate::http::resources::{AssetResource, Visibilities};
-use crate::models::{Asset, AssetKind, Folder, LibraryPolicy, StorageLocation, User};
+use crate::models::{Asset, AssetKind, Folder, Organization, Permission, User};
 
 #[laravel::query]
 pub struct AssetFilters {
@@ -22,7 +22,7 @@ pub struct AssetFilters {
 }
 
 #[laravel::input]
-#[validate(authorize(LibraryPolicy::edit))]
+#[validate(authorize(Permission::UploadAssets))]
 pub struct ApiUpload {
     #[validate(required, file)]
     file: UploadedFile,
@@ -38,7 +38,7 @@ pub struct ApiUpload {
 }
 
 #[laravel::input(fills = Asset)]
-#[validate(authorize(LibraryPolicy::edit))]
+#[validate(authorize(Permission::EditAssets))]
 pub struct ApiAssetChanges {
     #[validate(required, max_length(255))]
     title: Sometimes<String>,
@@ -55,10 +55,12 @@ pub struct ApiAssetChanges {
 }
 
 pub async fn index(
-    _user: Authenticated<User>,
+    user: Authenticated<User>,
     Query(filters): Query<AssetFilters>,
 ) -> laravel::Result<Json<Paginator<AssetResource>>> {
-    let mut query = Asset::query().filter(Asset::is_active());
+    user.authorize(Permission::ViewAssets, ()).await?;
+
+    let mut query = Asset::query().filter(Asset::organization_id.eq(Organization::current_id()?) & Asset::is_active());
     if let Some(folder_id) = filters.folder_id {
         query = query.filter(Asset::folder_id.eq(folder_id));
     }
@@ -87,7 +89,8 @@ pub async fn index(
     })))
 }
 
-pub async fn show(_user: Authenticated<User>, asset: Asset) -> laravel::Result<Json<AssetResource>> {
+pub async fn show(user: Authenticated<User>, asset: Asset) -> laravel::Result<Json<AssetResource>> {
+    user.authorize(Permission::ViewAssets, &asset).await?;
     laravel::abort_if(asset.deleted_at.is_some(), 404)?;
 
     Ok(Json(AssetResource::one(asset).await?))
@@ -97,13 +100,8 @@ pub async fn store(
     Authenticated(user): Authenticated<User>,
     Valid(form): Valid<ApiUpload>,
 ) -> laravel::Result<Created<AssetResource>> {
-    let Some(location) = StorageLocation::default_location().await? else {
-        laravel::abort!(503, "No storage location is set up for uploads yet.");
-    };
-    let folder = match form.folder_id {
-        Some(id) => Some(Folder::find_or_fail(id).await?),
-        None => None,
-    };
+    let location = upload_location().await?;
+    let folder = Folder::find_current_optional(form.folder_id).await?;
 
     let mut asset = actions::assets::upload(&form.file, folder.as_ref(), &user, &location).await?;
     let mut changes = asset.update().tags(JsonColumn(normalize_tags(form.tags)));
@@ -118,7 +116,12 @@ pub async fn store(
     Ok(Created(AssetResource::one(asset).await?))
 }
 
-pub async fn update(mut asset: Asset, Valid(form): Valid<ApiAssetChanges>) -> laravel::Result<Json<AssetResource>> {
+pub async fn update(
+    user: Authenticated<User>,
+    mut asset: Asset,
+    Valid(form): Valid<ApiAssetChanges>,
+) -> laravel::Result<Json<AssetResource>> {
+    user.authorize(Permission::EditAssets, &asset).await?;
     laravel::abort_if(asset.deleted_at.is_some(), 404)?;
 
     let mut changes = asset.update().fill(&form);
@@ -126,7 +129,8 @@ pub async fn update(mut asset: Asset, Valid(form): Valid<ApiAssetChanges>) -> la
         changes = changes.tags(JsonColumn(normalize_tags(tags.clone())));
     }
     if let Some(folder_id) = form.folder_id.present() {
-        changes = changes.folder_id(*folder_id);
+        let folder = Folder::find_current_optional(*folder_id).await?;
+        changes = changes.folder_id(folder.map(|folder| folder.id));
     }
     changes.await?;
 
@@ -135,7 +139,7 @@ pub async fn update(mut asset: Asset, Valid(form): Valid<ApiAssetChanges>) -> la
 
 /// Moves the asset to the trash, where it stays restorable until the trash is purged.
 pub async fn destroy(user: Authenticated<User>, mut asset: Asset) -> laravel::Result<NoContent> {
-    user.authorize(LibraryPolicy::edit, ()).await?;
+    user.authorize(Permission::DeleteAssets, &asset).await?;
     laravel::abort_if(asset.deleted_at.is_some(), 404)?;
 
     actions::assets::trash(&mut asset).await?;

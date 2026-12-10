@@ -10,6 +10,8 @@ use laravel::storage::{self, Disk};
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use crate::models::{Organization, Owned};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
 pub enum Driver {
@@ -41,6 +43,7 @@ pub struct S3Credentials {
 #[model]
 pub struct StorageLocation {
     pub id: u64,
+    pub organization_id: u64,
     pub name: String,
     pub driver: Driver,
     pub settings: StorageSettings,
@@ -55,9 +58,10 @@ pub struct StorageLocation {
 static DISKS: LazyLock<Mutex<HashMap<(u64, i64), Disk>>> = LazyLock::new(Default::default);
 
 impl StorageLocation {
-    pub async fn default_location() -> laravel::Result<Option<StorageLocation>> {
+    /// Where an organization's new uploads go.
+    pub async fn default_for(organization_id: u64) -> laravel::Result<Option<StorageLocation>> {
         StorageLocation::query()
-            .filter(StorageLocation::is_default.eq(true))
+            .filter(StorageLocation::organization_id.eq(organization_id) & StorageLocation::is_default.eq(true))
             .first()
             .await
     }
@@ -103,15 +107,20 @@ impl StorageLocation {
         }
     }
 
-    /// Makes this location the one new uploads go to.
+    /// Makes this location the one the organization's new uploads go to.
     pub async fn make_default(&mut self) -> laravel::Result<()> {
-        laravel::model::update!(StorageLocation::query().filter(StorageLocation::id.ne(self.id)) {
-            is_default: false,
-        })
-        .await?;
+        let others = StorageLocation::query()
+            .filter(StorageLocation::organization_id.eq(self.organization_id) & StorageLocation::id.ne(self.id));
+        laravel::model::update!(others { is_default: false }).await?;
         laravel::model::update!(self { is_default: true }).await?;
 
         Ok(())
+    }
+}
+
+impl Owned for StorageLocation {
+    fn organization_id(&self) -> u64 {
+        self.organization_id
     }
 }
 
@@ -127,6 +136,7 @@ impl StorageLocationFactory {
             .into_owned();
 
         create!(StorageLocation {
+            organization_id: Organization::DEFAULT_ID,
             name: "Local storage",
             driver: Driver::Local,
             settings: (StorageSettings {

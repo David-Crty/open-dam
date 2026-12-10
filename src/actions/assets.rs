@@ -35,6 +35,7 @@ pub async fn upload(
         name => name.to_owned(),
     };
     let asset = create!(Asset {
+        organization_id: location.organization_id,
         public_id: public_id_for(&filename),
         folder_id: folder.map(|folder| folder.id),
         storage_location_id: location.id,

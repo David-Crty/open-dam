@@ -66,9 +66,14 @@ uploaded files. To serve it from another address, set `APP_URL` (for example
 - **Sharing** — public links to an asset or a folder, with an optional password, expiry date, and
   download permission.
 - **Storage** — local disk and any S3-compatible service (AWS S3, Cloudflare R2, MinIO, RustFS),
-  managed from the admin settings with encrypted credentials.
-- **Team** — admin, editor, and viewer roles; email invitations with a copyable link.
-- **REST API** — personal API keys for uploading, listing, updating, and trashing assets.
+  managed per organization with encrypted credentials.
+- **Organizations** — separate libraries, each with its own members, storage, presets, and share
+  links. Super admins create them and can switch into any of them; everyone else switches between
+  the ones they belong to.
+- **Roles** — built-in admin, editor, and viewer roles, plus custom roles made from a fixed set of
+  permissions. Each member has one role per organization. Invitations go by email with a copyable link.
+- **REST API** — personal API keys for uploading, listing, updating, and trashing assets, each bound
+  to one organization and optionally limited to some permissions.
 
 ## Transformation URLs
 
@@ -122,7 +127,8 @@ cargo run -- migrate
 npm run dev                   # server, queue worker, and Vite
 ```
 
-Open <http://localhost:8000>. The first visit asks you to create the administrator account.
+Open <http://localhost:8000>. The first visit asks you to create the administrator account, a
+super admin who also administers the default organization.
 If you lose its password, set a new one with `cargo run -- user:password <email>`.
 
 `compose.yaml` publishes Postgres on `FORWARD_DB_PORT` and RustFS on `FORWARD_S3_PORT` (5432 and
@@ -167,7 +173,8 @@ link is always shown to the admin as well, so email is optional.
 
 ## API
 
-Create a key in **Settings → API keys**. Keys act with their owner's role.
+Create a key in **Settings → API keys**. A key works in the organization it was created in, and can do
+what its owner's role there allows, or less when it is given scopes.
 
 ```sh
 curl -H "Authorization: Bearer $KEY" -F file=@photo.jpg -F folder_id=3 -F "tags[]=campaign" \

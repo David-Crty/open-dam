@@ -50,7 +50,8 @@ export interface Props {
 
 export default function AssetShow({ asset, metadata, uploader, location, breadcrumbs, shares, presets, tree }: Props) {
     const { auth } = usePage<SharedProps>().props;
-    const canEdit = auth?.can.edit ?? false;
+    const can = auth?.can;
+    const canEdit = can?.edit_assets ?? false;
 
     return (
         <AppLayout header={<AssetBreadcrumbs breadcrumbs={breadcrumbs} title={asset.title} />}>
@@ -72,29 +73,29 @@ export default function AssetShow({ asset, metadata, uploader, location, breadcr
                         <Download /> Download
                     </a>
                 </Button>
-                {canEdit && (
-                    <>
-                        <ShareDialog
-                            target={{ asset_id: asset.id }}
-                            defaultName={asset.title}
-                            trigger={
-                                <Button variant="outline">
-                                    <Share2 /> Share
-                                </Button>
-                            }
-                        />
-                        <ConfirmButton
-                            trigger={
-                                <Button variant="destructive">
-                                    <Trash2 /> Trash
-                                </Button>
-                            }
-                            title="Move this asset to the trash?"
-                            description="Its URLs stop working right away. You can restore it from the trash."
-                            action="Move to trash"
-                            onConfirm={() => router.delete(`/assets/${asset.id}`)}
-                        />
-                    </>
+                {can?.share_assets && (
+                    <ShareDialog
+                        target={{ asset_id: asset.id }}
+                        defaultName={asset.title}
+                        trigger={
+                            <Button variant="outline">
+                                <Share2 /> Share
+                            </Button>
+                        }
+                    />
+                )}
+                {can?.delete_assets && (
+                    <ConfirmButton
+                        trigger={
+                            <Button variant="destructive">
+                                <Trash2 /> Trash
+                            </Button>
+                        }
+                        title="Move this asset to the trash?"
+                        description="Its URLs stop working right away. You can restore it from the trash."
+                        action="Move to trash"
+                        onConfirm={() => router.delete(`/assets/${asset.id}`)}
+                    />
                 )}
             </div>
 

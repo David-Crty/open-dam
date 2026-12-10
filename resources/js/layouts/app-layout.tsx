@@ -1,11 +1,14 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import {
+    Building2,
+    Check,
     FolderOpen,
     Images,
     KeyRound,
     LogOut,
     Moon,
     Share2,
+    ShieldCheck,
     SlidersHorizontal,
     Sun,
     Trash2,
@@ -44,7 +47,7 @@ import {
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useAppearance } from '@/lib/appearance';
-import type { SharedProps } from '@/types';
+import type { Auth, SharedProps } from '@/types';
 
 interface NavItem {
     title: string;
@@ -59,17 +62,22 @@ export default function AppLayout({ children, header }: { children: ReactNode; h
     const url = page.url;
     useFlashToasts();
 
+    const can = auth?.can;
     const library: NavItem[] = [
-        { title: 'Library', href: '/library', icon: Images },
-        { title: 'Presets', href: '/presets', icon: SlidersHorizontal },
-        { title: 'Share links', href: '/share-links', icon: Share2 },
-        { title: 'Trash', href: '/trash', icon: Trash2 },
+        { title: 'Library', href: '/library', icon: Images, visible: can?.view_assets },
+        { title: 'Presets', href: '/presets', icon: SlidersHorizontal, visible: can?.view_assets },
+        { title: 'Share links', href: '/share-links', icon: Share2, visible: can?.view_assets },
+        { title: 'Trash', href: '/trash', icon: Trash2, visible: can?.view_assets },
     ];
     const settings: NavItem[] = [
         { title: 'Profile', href: '/settings/profile', icon: UserIcon },
         { title: 'API keys', href: '/settings/api-keys', icon: KeyRound },
-        { title: 'Team', href: '/settings/users', icon: Users, visible: auth?.can.administer },
-        { title: 'Storage', href: '/settings/storage-locations', icon: HardDrive, visible: auth?.can.administer },
+        { title: 'Members', href: '/settings/members', icon: Users, visible: can?.manage_members },
+        { title: 'Storage', href: '/settings/storage-locations', icon: HardDrive, visible: can?.manage_storage },
+    ];
+    const administration: NavItem[] = [
+        { title: 'Organizations', href: '/settings/organizations', icon: Building2 },
+        { title: 'Roles', href: '/settings/roles', icon: ShieldCheck },
     ];
 
     return (
@@ -77,27 +85,12 @@ export default function AppLayout({ children, header }: { children: ReactNode; h
             <SidebarProvider>
                 <Sidebar collapsible="icon">
                     <SidebarHeader>
-                        <SidebarMenu>
-                            <SidebarMenuItem>
-                                <SidebarMenuButton size="lg" asChild>
-                                    <Link href="/library">
-                                        <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-                                            <FolderOpen className="size-4" />
-                                        </div>
-                                        <div className="grid flex-1 text-left text-sm leading-tight">
-                                            <span className="truncate font-semibold">{name}</span>
-                                            <span className="truncate text-xs text-muted-foreground">
-                                                Digital asset management
-                                            </span>
-                                        </div>
-                                    </Link>
-                                </SidebarMenuButton>
-                            </SidebarMenuItem>
-                        </SidebarMenu>
+                        <OrganizationSwitcher name={name} auth={auth} />
                     </SidebarHeader>
                     <SidebarContent>
                         <NavGroup label="Assets" items={library} url={url} />
                         <NavGroup label="Settings" items={settings} url={url} />
+                        {can?.administer && <NavGroup label="Administration" items={administration} url={url} />}
                     </SidebarContent>
                     <SidebarFooter>{auth && <UserMenu name={auth.user.name} email={auth.user.email} />}</SidebarFooter>
                 </Sidebar>
@@ -111,6 +104,65 @@ export default function AppLayout({ children, header }: { children: ReactNode; h
                 <Toaster position="bottom-right" />
             </SidebarProvider>
         </TooltipProvider>
+    );
+}
+
+/** The app's name and the organization in use, which members of several organizations switch from here. */
+function OrganizationSwitcher({ name, auth }: { name: string; auth: Auth | null }) {
+    const brand = (
+        <>
+            <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+                <FolderOpen className="size-4" />
+            </div>
+            <div className="grid flex-1 text-left text-sm leading-tight">
+                <span className="truncate font-semibold">{name}</span>
+                <span className="truncate text-xs text-muted-foreground">
+                    {auth?.organization.name ?? 'Digital asset management'}
+                </span>
+            </div>
+        </>
+    );
+
+    if (!auth || auth.organizations.length < 2) {
+        return (
+            <SidebarMenu>
+                <SidebarMenuItem>
+                    <SidebarMenuButton size="lg" asChild>
+                        <Link href="/library">{brand}</Link>
+                    </SidebarMenuButton>
+                </SidebarMenuItem>
+            </SidebarMenu>
+        );
+    }
+
+    return (
+        <SidebarMenu>
+            <SidebarMenuItem>
+                <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                        <SidebarMenuButton size="lg" aria-label="Switch organization">
+                            {brand}
+                            <ChevronsUpDown className="ml-auto size-4" />
+                        </SidebarMenuButton>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start" className="w-56">
+                        <DropdownMenuLabel>Organizations</DropdownMenuLabel>
+                        {auth.organizations.map((organization) => (
+                            <DropdownMenuItem
+                                key={organization.id}
+                                onSelect={() =>
+                                    router.put('/current-organization', { organization_id: organization.id })
+                                }
+                            >
+                                <Building2 />
+                                <span className="flex-1 truncate">{organization.name}</span>
+                                {organization.id === auth.organization.id && <Check className="size-4" />}
+                            </DropdownMenuItem>
+                        ))}
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            </SidebarMenuItem>
+        </SidebarMenu>
     );
 }
 

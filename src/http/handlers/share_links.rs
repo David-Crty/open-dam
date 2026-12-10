@@ -5,10 +5,10 @@ use laravel::time::civil::Date;
 use laravel::validation::invalid;
 use serde_json::json;
 
-use crate::models::{Asset, Folder, LibraryPolicy, ShareLink, User};
+use crate::models::{Asset, Folder, Organization, Permission, ShareLink, User};
 
 #[laravel::input]
-#[validate(authorize(LibraryPolicy::edit))]
+#[validate(authorize(Permission::ShareAssets))]
 pub struct NewShareLink {
     #[validate(required, max_length(255))]
     name: String,
@@ -23,8 +23,11 @@ pub struct NewShareLink {
     allow_download: bool,
 }
 
-pub async fn index(_user: Authenticated<User>) -> laravel::Result<Page> {
+pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {
+    user.authorize(Permission::ViewAssets, ()).await?;
+
     let links = ShareLink::query()
+        .filter(ShareLink::organization_id.eq(Organization::current_id()?))
         .with((ShareLink::asset, ShareLink::folder, ShareLink::creator))
         .latest(ShareLink::created_at)
         .get()
@@ -62,12 +65,19 @@ pub async fn store(
     if form.asset_id.is_some() == form.folder_id.is_some() {
         invalid!(name => "Share either one asset or one folder.");
     }
+    let organization_id = Organization::current_id()?;
+    if let Some(asset_id) = form.asset_id {
+        let asset = Asset::find_or_fail(asset_id).await?;
+        laravel::abort_if(asset.organization_id != organization_id, 404)?;
+    }
+    Folder::find_current_optional(form.folder_id).await?;
 
     let expires_at = match form.expires_on {
         Some(date) => Some(date.at(23, 59, 59, 0).in_tz("UTC")?.timestamp()),
         None => None,
     };
     let mut create = ShareLink::create()
+        .organization_id(organization_id)
         .token(ShareLink::generate_token())
         .name(&form.name)
         .asset_id(form.asset_id)
@@ -85,7 +95,7 @@ pub async fn store(
 }
 
 pub async fn destroy(user: Authenticated<User>, link: ShareLink) -> laravel::Result<Redirect> {
-    user.authorize(LibraryPolicy::edit, ()).await?;
+    user.authorize(Permission::ShareAssets, &link).await?;
 
     link.delete().await?;
     inertia::flash("toast", "The link no longer works.")?;

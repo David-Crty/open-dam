@@ -6,10 +6,10 @@ use laravel::validation::{Sometimes, invalid};
 use crate::actions;
 use crate::config::dam::Dam;
 use crate::http::handlers::library;
-use crate::models::{Folder, LibraryPolicy, User, Visibility};
+use crate::models::{Folder, Organization, Permission, User, Visibility};
 
 #[laravel::input]
-#[validate(authorize(LibraryPolicy::edit))]
+#[validate(authorize(Permission::ManageFolders))]
 pub struct NewFolder {
     #[validate(required, max_length(100), not_regex(r"[/\\]"))]
     name: String,
@@ -19,7 +19,7 @@ pub struct NewFolder {
 }
 
 #[laravel::input]
-#[validate(authorize(LibraryPolicy::edit))]
+#[validate(authorize(Permission::ManageFolders))]
 pub struct FolderChanges {
     #[validate(required, max_length(100), not_regex(r"[/\\]"))]
     name: Sometimes<String>,
@@ -29,21 +29,20 @@ pub struct FolderChanges {
 }
 
 pub async fn store(Valid(form): Valid<NewFolder>) -> laravel::Result<Redirect> {
+    let organization_id = Organization::current_id()?;
     let name = form.name.trim();
-    if Folder::name_taken(form.parent_id, name, None).await? {
+    let parent = Folder::find_current_optional(form.parent_id).await?;
+    if Folder::name_taken(organization_id, form.parent_id, name, None).await? {
         invalid!(name => "A folder with this name already exists here.");
     }
 
-    let parent = match form.parent_id {
-        Some(id) => Some(Folder::find_or_fail(id).await?),
-        None => None,
-    };
     let visibility = form.visibility.unwrap_or_else(|| match &parent {
         Some(parent) => parent.visibility,
         None => Dam::current().default_visibility(),
     });
 
     let folder = create!(Folder {
+        organization_id,
         parent_id: form.parent_id,
         name,
         visibility,
@@ -53,19 +52,24 @@ pub async fn store(Valid(form): Valid<NewFolder>) -> laravel::Result<Redirect> {
     Ok(redirect!(library::index).with_query([("folder", folder.id)]))
 }
 
-pub async fn update(mut folder: Folder, Valid(form): Valid<FolderChanges>) -> laravel::Result<Redirect> {
+pub async fn update(
+    user: Authenticated<User>,
+    mut folder: Folder,
+    Valid(form): Valid<FolderChanges>,
+) -> laravel::Result<Redirect> {
+    user.authorize(Permission::ManageFolders, &folder).await?;
     let parent_id = form.parent_id.present().copied().unwrap_or(folder.parent_id);
     let name = form
         .name
         .present()
         .map_or(folder.name.clone(), |name| name.trim().to_owned());
 
-    if let Some(target) = parent_id
-        && folder.contains(&Folder::find_or_fail(target).await?).await?
+    if let Some(target) = Folder::find_current_optional(parent_id).await?
+        && folder.contains(&target).await?
     {
         invalid!(parent_id => "A folder can't move inside itself.");
     }
-    if Folder::name_taken(parent_id, &name, Some(folder.id)).await? {
+    if Folder::name_taken(folder.organization_id, parent_id, &name, Some(folder.id)).await? {
         invalid!(name => "A folder with this name already exists there.");
     }
 
@@ -80,7 +84,7 @@ pub async fn update(mut folder: Folder, Valid(form): Valid<FolderChanges>) -> la
 }
 
 pub async fn destroy(user: Authenticated<User>, folder: Folder) -> laravel::Result<Redirect> {
-    user.authorize(LibraryPolicy::edit, ()).await?;
+    user.authorize(Permission::ManageFolders, &folder).await?;
     let parent_id = folder.parent_id;
 
     actions::folders::destroy(folder).await?;

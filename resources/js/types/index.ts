@@ -1,10 +1,58 @@
-export type Role = 'admin' | 'editor' | 'viewer';
 export type Visibility = 'public' | 'private';
 export type AssetKind = 'image' | 'video' | 'audio' | 'document' | 'other';
 
+export type Permission =
+    | 'view-assets'
+    | 'upload-assets'
+    | 'edit-assets'
+    | 'delete-assets'
+    | 'manage-folders'
+    | 'manage-presets'
+    | 'share-assets'
+    | 'manage-storage'
+    | 'manage-members';
+
+/** What the user may do in the current organization (`administer` is for super admins). */
+export type Abilities = Record<
+    | 'view_assets'
+    | 'upload_assets'
+    | 'edit_assets'
+    | 'delete_assets'
+    | 'manage_folders'
+    | 'manage_presets'
+    | 'share_assets'
+    | 'manage_storage'
+    | 'manage_members'
+    | 'administer',
+    boolean
+>;
+
+export interface OrganizationRef {
+    id: number;
+    name: string;
+}
+
 export interface Auth {
-    user: { id: number; name: string; email: string; role: Role };
-    can: { edit: boolean; administer: boolean };
+    user: { id: number; name: string; email: string; is_super_admin: boolean };
+    role: string | null;
+    can: Abilities;
+    organization: OrganizationRef;
+    organizations: OrganizationRef[];
+}
+
+/** A permission as the role and API key forms describe it. */
+export interface PermissionInfo {
+    name: Permission;
+    label: string;
+    description: string;
+    group: string;
+}
+
+export interface RoleSummary {
+    id: number;
+    name: string;
+    built_in: boolean;
+    permissions: Permission[];
 }
 
 export interface SharedProps {
@@ -16,6 +64,7 @@ export interface SharedProps {
 
 export interface Folder {
     id: number;
+    organization_id?: number;
     parent_id: number | null;
     name: string;
     visibility: Visibility;
@@ -49,6 +98,7 @@ export interface Asset {
 
 export interface Preset {
     id: number;
+    organization_id: number;
     name: string;
     transformation: string;
     description: string | null;

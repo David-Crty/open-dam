@@ -1,7 +1,7 @@
 use laravel::prelude::*;
 use serde_json::{Value, json};
 
-use crate::models::{Asset, User};
+use crate::models::{Asset, Permission, User};
 use crate::support::delivery;
 use crate::support::transformations::Transformation;
 
@@ -17,10 +17,11 @@ pub struct UrlRequest {
 
 /// Builds a delivery URL for a transformation, signed when the asset or settings need it.
 pub async fn store(
-    _user: Authenticated<User>,
+    user: Authenticated<User>,
     asset: Asset,
     Valid(form): Valid<UrlRequest>,
 ) -> laravel::Result<Json<Value>> {
+    user.authorize(Permission::ViewAssets, &asset).await?;
     laravel::abort_if(asset.deleted_at.is_some(), 404)?;
 
     let transformation = match Transformation::parse(&form.transformation) {

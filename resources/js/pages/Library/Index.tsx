@@ -67,7 +67,9 @@ const ALL_KINDS = 'all';
 export default function LibraryIndex(props: Props) {
     const { folder, breadcrumbs, folders, tree, assets, filters, default_visibility, max_upload_mb } = props;
     const { auth } = usePage<SharedProps>().props;
-    const canEdit = auth?.can.edit ?? false;
+    const can = auth?.can;
+    const canUpload = can?.upload_assets ?? false;
+    const canSelect = Boolean(can?.edit_assets || can?.delete_assets);
     const [selected, setSelected] = useState<number[]>([]);
     const searching = Boolean(filters.q || filters.kind || filters.tag);
 
@@ -85,7 +87,7 @@ export default function LibraryIndex(props: Props) {
 
     return (
         <AppLayout header={<LibraryBreadcrumbs breadcrumbs={breadcrumbs} />}>
-            <UploadZone folderId={folder?.id ?? null} maxUploadMb={max_upload_mb} enabled={canEdit}>
+            <UploadZone folderId={folder?.id ?? null} maxUploadMb={max_upload_mb} enabled={canUpload}>
                 {(openPicker) => (
                     <>
                         <div className="flex flex-wrap items-center gap-2">
@@ -96,25 +98,25 @@ export default function LibraryIndex(props: Props) {
                                         <Lock /> Private
                                     </Badge>
                                 )}
-                                {folder && canEdit && (
+                                {folder && can?.manage_folders && (
                                     <FolderMenu folder={folder} defaultVisibility={default_visibility} />
                                 )}
                             </div>
-                            {canEdit && (
-                                <>
-                                    <FolderDialog
-                                        parentId={folder?.id ?? null}
-                                        defaultVisibility={folder?.visibility ?? default_visibility}
-                                        trigger={
-                                            <Button variant="outline">
-                                                <FolderPlus /> New folder
-                                            </Button>
-                                        }
-                                    />
-                                    <Button onClick={openPicker}>
-                                        <Upload /> Upload
-                                    </Button>
-                                </>
+                            {can?.manage_folders && (
+                                <FolderDialog
+                                    parentId={folder?.id ?? null}
+                                    defaultVisibility={folder?.visibility ?? default_visibility}
+                                    trigger={
+                                        <Button variant="outline">
+                                            <FolderPlus /> New folder
+                                        </Button>
+                                    }
+                                />
+                            )}
+                            {canUpload && (
+                                <Button onClick={openPicker}>
+                                    <Upload /> Upload
+                                </Button>
                             )}
                         </div>
 
@@ -139,14 +141,14 @@ export default function LibraryIndex(props: Props) {
                         )}
 
                         {assets.data.length === 0 ? (
-                            <EmptyState searching={searching} canEdit={canEdit} onUpload={openPicker} />
+                            <EmptyState searching={searching} canUpload={canUpload} onUpload={openPicker} />
                         ) : (
                             <section className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
                                 {assets.data.map((asset) => (
                                     <AssetCard
                                         key={asset.id}
                                         asset={asset}
-                                        selectable={canEdit}
+                                        selectable={canSelect}
                                         selected={selected.includes(asset.id)}
                                         onToggle={() => toggle(asset.id)}
                                         onTag={(tag) => visit({ tag })}
@@ -158,7 +160,13 @@ export default function LibraryIndex(props: Props) {
                         <Pagination links={assets.links} />
 
                         {selected.length > 0 && (
-                            <SelectionBar selected={selected} tree={tree} onClear={() => setSelected([])} />
+                            <SelectionBar
+                                selected={selected}
+                                tree={tree}
+                                canMove={can?.edit_assets ?? false}
+                                canTrash={can?.delete_assets ?? false}
+                                onClear={() => setSelected([])}
+                            />
                         )}
                     </>
                 )}
@@ -363,7 +371,19 @@ function FolderMenu({ folder, defaultVisibility }: { folder: Folder; defaultVisi
     );
 }
 
-function SelectionBar({ selected, tree, onClear }: { selected: number[]; tree: Folder[]; onClear: () => void }) {
+function SelectionBar({
+    selected,
+    tree,
+    canMove,
+    canTrash,
+    onClear,
+}: {
+    selected: number[];
+    tree: Folder[];
+    canMove: boolean;
+    canTrash: boolean;
+    onClear: () => void;
+}) {
     const [moving, setMoving] = useState(false);
     const [target, setTarget] = useState<number | null>(null);
 
@@ -378,22 +398,30 @@ function SelectionBar({ selected, tree, onClear }: { selected: number[]; tree: F
     return (
         <div className="sticky bottom-4 z-10 mx-auto flex items-center gap-2 rounded-xl border bg-popover p-2 pl-4 shadow-lg">
             <span className="text-sm font-medium">{selected.length} selected</span>
-            <Button variant="outline" size="sm" onClick={() => setMoving(true)}>
-                <FolderInput /> Move
-            </Button>
-            <ConfirmButton
-                trigger={
-                    <Button variant="destructive" size="sm">
-                        <Trash2 /> Trash
-                    </Button>
-                }
-                title={`Move ${selected.length} assets to the trash?`}
-                description="You can restore them from the trash until it is emptied."
-                action="Move to trash"
-                onConfirm={() =>
-                    router.delete('/asset-batch', { data: { ids: selected }, preserveScroll: true, onSuccess: onClear })
-                }
-            />
+            {canMove && (
+                <Button variant="outline" size="sm" onClick={() => setMoving(true)}>
+                    <FolderInput /> Move
+                </Button>
+            )}
+            {canTrash && (
+                <ConfirmButton
+                    trigger={
+                        <Button variant="destructive" size="sm">
+                            <Trash2 /> Trash
+                        </Button>
+                    }
+                    title={`Move ${selected.length} assets to the trash?`}
+                    description="You can restore them from the trash until it is emptied."
+                    action="Move to trash"
+                    onConfirm={() =>
+                        router.delete('/asset-batch', {
+                            data: { ids: selected },
+                            preserveScroll: true,
+                            onSuccess: onClear,
+                        })
+                    }
+                />
+            )}
             <Button variant="ghost" size="icon-sm" onClick={onClear} aria-label="Clear selection">
                 <X />
             </Button>
@@ -413,7 +441,15 @@ function SelectionBar({ selected, tree, onClear }: { selected: number[]; tree: F
     );
 }
 
-function EmptyState({ searching, canEdit, onUpload }: { searching: boolean; canEdit: boolean; onUpload: () => void }) {
+function EmptyState({
+    searching,
+    canUpload,
+    onUpload,
+}: {
+    searching: boolean;
+    canUpload: boolean;
+    onUpload: () => void;
+}) {
     return (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-xl border border-dashed p-12 text-center">
             <Upload className="size-8 text-muted-foreground" />
@@ -422,12 +458,12 @@ function EmptyState({ searching, canEdit, onUpload }: { searching: boolean; canE
                 <p className="text-sm text-muted-foreground">
                     {searching
                         ? 'Try another search, or clear the filters.'
-                        : canEdit
+                        : canUpload
                           ? 'Drop files anywhere on this page, or choose them from your computer.'
-                          : 'Editors can upload files here.'}
+                          : 'People who can upload will add files here.'}
                 </p>
             </div>
-            {!searching && canEdit && (
+            {!searching && canUpload && (
                 <Button onClick={onUpload}>
                     <Upload /> Choose files
                 </Button>

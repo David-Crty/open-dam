@@ -3,9 +3,9 @@ use laravel::prelude::*;
 use laravel::routing::resource;
 
 use crate::http::handlers::{
-    api_keys, asset_batches, asset_restorations, asset_urls, assets, folders, invitation_acceptances, invitations,
-    library, passwords, presets, profile, sessions, setup, share_links, share_unlocks, shared, shared_downloads,
-    storage_locations, trash, users,
+    api_keys, asset_batches, asset_restorations, asset_urls, assets, current_organization, folders,
+    invitation_acceptances, invitations, library, members, organizations, passwords, presets, profile, roles, sessions,
+    setup, share_links, share_unlocks, shared, shared_downloads, storage_locations, trash,
 };
 
 pub fn routes(route: &mut Router) {
@@ -25,6 +25,7 @@ pub fn routes(route: &mut Router) {
     route.middleware(Authenticate).group(|route| {
         route.redirect("/", "/library");
         route.delete("/logout", sessions::destroy);
+        route.put("/current-organization", current_organization::update);
 
         route.get("/library", library::index);
         resource!(folders::{store, update, destroy});
@@ -46,9 +47,16 @@ pub fn routes(route: &mut Router) {
             resource!(profile::{show, update}).single();
             route.put("/password", passwords::update);
             resource!(api_keys::{index, store, destroy});
-            resource!(users::{index, update, destroy});
+            route.get("/members", members::index);
+            route.patch("/members/{user}", members::update);
+            route.delete("/members/{user}", members::destroy);
             resource!(invitations::{store, destroy});
             resource!(storage_locations::{index, store, update, destroy});
+            resource!(organizations::{index, store, update, destroy});
+            route.get("/roles", roles::index);
+            route.post("/roles", roles::store);
+            route.put("/roles/{role}", roles::update);
+            route.delete("/roles/{role}", roles::destroy);
         });
     });
 

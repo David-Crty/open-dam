@@ -6,21 +6,21 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AuthLayout from '@/layouts/auth-layout';
 import { roleLabel } from '@/lib/format';
-import type { Role } from '@/types';
 
 export interface Props {
     token: string;
     email: string;
-    role: Role;
+    role: string;
+    organization: string;
 }
 
-export default function InvitationAccept({ token, email, role }: Props) {
+export default function InvitationAccept({ token, email, role, organization }: Props) {
     return (
         <AuthLayout
-            title="Join Open DAM"
+            title={`Join ${organization}`}
             description={
                 <>
-                    You're joining as <strong>{roleLabel(role).toLowerCase()}</strong> with {email}.
+                    You're joining <strong>{organization}</strong> as <strong>{roleLabel(role)}</strong> with {email}.
                 </>
             }
         >

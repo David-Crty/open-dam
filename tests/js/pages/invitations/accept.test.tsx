@@ -9,7 +9,8 @@ describe('invitation', () => {
         const { user, visit } = renderPage(InvitationAccept, { props, shared, url: `/invitations/${props.token}` });
 
         expect(screen.getByText(props.email, { exact: false })).toBeInTheDocument();
-        expect(screen.getByText('editor')).toBeInTheDocument();
+        expect(screen.getByText('Editor')).toBeInTheDocument();
+        expect(screen.getByText(`Join ${props.organization}`)).toBeInTheDocument();
 
         await user.type(screen.getByLabelText('Your name'), 'Grace');
         await user.type(screen.getByLabelText('Password'), 'correct-horse');

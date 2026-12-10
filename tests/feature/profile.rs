@@ -40,7 +40,7 @@ async fn users_update_their_name_and_email(app: Application) -> laravel::Result<
 
 #[laravel::test]
 async fn changing_the_password_needs_the_current_one(app: Application) -> laravel::Result<()> {
-    let user = create!(User::factory() { password: "old-password" }).await?;
+    let user = create!(User::factory().viewer() { password: "old-password" }).await?;
 
     app.put("/settings/password")
         .acting_as(&user)

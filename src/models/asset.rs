@@ -5,7 +5,7 @@ use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::config::dam::Dam;
-use crate::models::{Folder, StorageLocation, User, Visibility};
+use crate::models::{Folder, Organization, Owned, StorageLocation, User, Visibility};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -35,6 +35,7 @@ impl AssetKind {
 #[model]
 pub struct Asset {
     pub id: u64,
+    pub organization_id: u64,
     pub public_id: String,
     pub folder_id: Option<u64>,
     pub storage_location_id: u64,
@@ -118,6 +119,12 @@ impl Asset {
     }
 }
 
+impl Owned for Asset {
+    fn organization_id(&self) -> u64 {
+        self.organization_id
+    }
+}
+
 #[factory(Asset)]
 pub struct AssetFactory;
 
@@ -127,6 +134,7 @@ impl AssetFactory {
         let checksum = format!("{:0>64}", fake.alphanumeric(16).to_lowercase());
 
         create!(Asset {
+            organization_id: Organization::DEFAULT_ID,
             public_id: format!("{slug}-{}", fake.alphanumeric(6).to_lowercase()),
             storage_location: StorageLocation::factory(),
             path: format!("originals/{}/{checksum}.jpg", &checksum[..2]),

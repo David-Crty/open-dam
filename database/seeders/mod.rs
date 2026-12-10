@@ -1,46 +1,42 @@
 use laravel::db::seeder;
 use laravel::model::create;
 
-use crate::models::{Driver, Folder, Preset, Role, StorageLocation, StorageSettings, User, Visibility};
+use crate::actions;
+use crate::models::{Folder, Organization, Preset, User, Visibility};
 
 #[seeder(default, without_events)]
 pub async fn database() -> laravel::Result<()> {
-    create!(User::factory() {
+    let organization = Organization::find_or_fail(Organization::DEFAULT_ID).await?;
+    let organization_id = organization.id;
+
+    create!(User::factory().super_admin().admin() {
         name: "Admin",
         email: "admin@example.com",
-        role: Role::Admin,
     })
     .await?;
-    create!(User::factory() {
+    create!(User::factory().editor() {
         name: "Editor",
         email: "editor@example.com",
-        role: Role::Editor,
     })
     .await?;
 
-    create!(StorageLocation {
-        name: "Local storage",
-        driver: Driver::Local,
-        settings: (StorageSettings {
-            root: Some("storage/app/assets".to_owned()),
-            ..StorageSettings::default()
-        }),
-        is_default: true,
-    })
-    .await?;
+    actions::organizations::provide_storage(&organization).await?;
 
     let marketing = create!(Folder {
+        organization_id,
         name: "Marketing",
         visibility: Visibility::Public
     })
     .await?;
     create!(Folder {
+        organization_id,
         parent_id: marketing.id,
         name: "Campaigns",
         visibility: Visibility::Public
     })
     .await?;
     create!(Folder {
+        organization_id,
         name: "Internal",
         visibility: Visibility::Private
     })
@@ -48,16 +44,19 @@ pub async fn database() -> laravel::Result<()> {
 
     create!([
         Preset {
+            organization_id,
             name: "thumbnail",
             transformation: "c_fill,w_300,h_300",
             description: "Square thumbnail"
         },
         Preset {
+            organization_id,
             name: "hero",
             transformation: "c_fill,g_center,w_1600,h_600,q_80",
             description: "Wide page header"
         },
         Preset {
+            organization_id,
             name: "social",
             transformation: "c_fill,w_1200,h_630",
             description: "Open Graph image"

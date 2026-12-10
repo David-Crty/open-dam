@@ -52,7 +52,7 @@ pub async fn deliver(
         return Err(DeliveryError::NotTransformable.into());
     }
 
-    let presets = presets_for(transformation).await?;
+    let presets = presets_for(asset.organization_id, transformation).await?;
     let chain = transformation.resolve(&presets).map_err(DeliveryError::from)?;
     let (format, quality) = transformations::output_settings(&chain);
     let format = format
@@ -126,11 +126,14 @@ pub async fn deliver(
     })
 }
 
-/// Deletes every rendition made with a preset, so the next request renders the new version.
-pub async fn forget_preset(name: &str) -> laravel::Result<()> {
+/// Deletes every rendition made with an organization's preset, so the next request renders the new version.
+pub async fn forget_preset(organization_id: u64, name: &str) -> laravel::Result<()> {
     let component = format!("t_{name}");
+    let assets = Asset::query()
+        .filter(Asset::organization_id.eq(organization_id))
+        .select_column(Asset::id);
     let derivatives = Derivative::query()
-        .filter(Derivative::transformation.contains(&component))
+        .filter(Derivative::transformation.contains(&component) & Derivative::asset_id.is_in(assets))
         .with(Derivative::asset)
         .get()
         .await?;
@@ -152,13 +155,17 @@ pub async fn forget_preset(name: &str) -> laravel::Result<()> {
     Ok(())
 }
 
-async fn presets_for(transformation: &Transformation) -> laravel::Result<HashMap<String, Transformation>> {
+async fn presets_for(
+    organization_id: u64,
+    transformation: &Transformation,
+) -> laravel::Result<HashMap<String, Transformation>> {
     let names = transformation.preset_names();
     if names.is_empty() {
         return Ok(HashMap::new());
     }
 
     let presets = Preset::query()
+        .filter(Preset::organization_id.eq(organization_id))
         .filter(Preset::name.is_in(names.iter().map(|name| (*name).to_owned()).collect::<Vec<_>>()))
         .get()
         .await?;

@@ -24,7 +24,7 @@ async fn editors_create_presets_in_canonical_form(app: Application) -> laravel::
 #[laravel::test]
 async fn invalid_transformations_are_rejected(app: Application) -> laravel::Result<()> {
     let editor = crate::editor().await?;
-    create!(Preset {
+    create!(Preset::factory() {
         name: "base",
         transformation: "w_10"
     })
@@ -60,7 +60,7 @@ async fn changing_a_preset_drops_its_cached_renditions(app: Application) -> lara
     let editor = crate::editor().await?;
     crate::storage().await?;
     let asset = crate::upload(&app, &editor, None).await?;
-    let preset = create!(Preset {
+    let preset = create!(Preset::factory() {
         name: "tiny",
         transformation: "w_20"
     })
@@ -89,13 +89,13 @@ async fn changing_a_preset_drops_its_cached_renditions(app: Application) -> lara
 #[laravel::test]
 async fn the_presets_page_lists_presets_and_sample_images(app: Application) -> laravel::Result<()> {
     let editor = crate::editor().await?;
-    create!(Preset {
+    create!(Preset::factory() {
         name: "thumbnail",
         transformation: "c_fill,w_300,h_300",
         description: "Square thumbnail"
     })
     .await?;
-    create!(Preset {
+    create!(Preset::factory() {
         name: "hero",
         transformation: "c_fill,w_1600,h_600"
     })

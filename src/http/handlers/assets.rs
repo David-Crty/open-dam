@@ -8,10 +8,10 @@ use serde_json::json;
 use crate::actions;
 use crate::http::handlers::library::{self, folder_tree};
 use crate::http::resources::AssetResource;
-use crate::models::{Asset, Folder, LibraryPolicy, Preset, ShareLink, StorageLocation, User};
+use crate::models::{Asset, Folder, Organization, Permission, Preset, ShareLink, StorageLocation, User};
 
 #[laravel::input]
-#[validate(authorize(LibraryPolicy::edit))]
+#[validate(authorize(Permission::UploadAssets))]
 pub struct Upload {
     #[validate(required, file)]
     file: UploadedFile,
@@ -20,7 +20,7 @@ pub struct Upload {
 }
 
 #[laravel::input(fills = Asset)]
-#[validate(authorize(LibraryPolicy::edit))]
+#[validate(authorize(Permission::EditAssets))]
 pub struct AssetChanges {
     #[validate(required, max_length(255))]
     title: Sometimes<String>,
@@ -36,7 +36,8 @@ pub struct AssetChanges {
     folder_id: Sometimes<Option<u64>>,
 }
 
-pub async fn show(_user: Authenticated<User>, asset: Asset) -> laravel::Result<Page> {
+pub async fn show(user: Authenticated<User>, asset: Asset) -> laravel::Result<Page> {
+    user.authorize(Permission::ViewAssets, &asset).await?;
     laravel::abort_if(asset.deleted_at.is_some(), 404)?;
 
     let uploader = match asset.uploaded_by {
@@ -64,7 +65,11 @@ pub async fn show(_user: Authenticated<User>, asset: Asset) -> laravel::Result<P
             })
         })
         .collect::<Vec<_>>();
-    let presets = Preset::query().order_by(Preset::name).get().await?;
+    let presets = Preset::query()
+        .filter(Preset::organization_id.eq(asset.organization_id))
+        .order_by(Preset::name)
+        .get()
+        .await?;
     let metadata = asset.metadata.clone();
     let location = asset.location().await?.name;
 
@@ -88,20 +93,20 @@ pub async fn store(
     Authenticated(user): Authenticated<User>,
     Valid(form): Valid<Upload>,
 ) -> laravel::Result<Created<AssetResource>> {
-    let Some(location) = StorageLocation::default_location().await? else {
-        laravel::abort!(503, "No storage location is set up for uploads yet.");
-    };
-    let folder = match form.folder_id {
-        Some(id) => Some(Folder::find_or_fail(id).await?),
-        None => None,
-    };
+    let location = upload_location().await?;
+    let folder = Folder::find_current_optional(form.folder_id).await?;
 
     let asset = actions::assets::upload(&form.file, folder.as_ref(), &user, &location).await?;
 
     Ok(Created(AssetResource::one(asset).await?))
 }
 
-pub async fn update(mut asset: Asset, Valid(form): Valid<AssetChanges>) -> laravel::Result<Redirect> {
+pub async fn update(
+    user: Authenticated<User>,
+    mut asset: Asset,
+    Valid(form): Valid<AssetChanges>,
+) -> laravel::Result<Redirect> {
+    user.authorize(Permission::EditAssets, &asset).await?;
     laravel::abort_if(asset.deleted_at.is_some(), 404)?;
 
     let mut changes = asset.update().fill(&form);
@@ -109,7 +114,8 @@ pub async fn update(mut asset: Asset, Valid(form): Valid<AssetChanges>) -> larav
         changes = changes.tags(Json(normalize_tags(tags.clone())));
     }
     if let Some(folder_id) = form.folder_id.present() {
-        changes = changes.folder_id(*folder_id);
+        let folder = Folder::find_current_optional(*folder_id).await?;
+        changes = changes.folder_id(folder.map(|folder| folder.id));
     }
     changes.await?;
     inertia::flash("toast", "Asset saved.")?;
@@ -118,7 +124,7 @@ pub async fn update(mut asset: Asset, Valid(form): Valid<AssetChanges>) -> larav
 }
 
 pub async fn destroy(user: Authenticated<User>, mut asset: Asset) -> laravel::Result<Redirect> {
-    user.authorize(LibraryPolicy::edit, ()).await?;
+    user.authorize(Permission::DeleteAssets, &asset).await?;
     laravel::abort_if(asset.deleted_at.is_some(), 404)?;
 
     actions::assets::trash(&mut asset).await?;
@@ -128,6 +134,14 @@ pub async fn destroy(user: Authenticated<User>, mut asset: Asset) -> laravel::Re
         Some(folder_id) => redirect!(library::index).with_query([("folder", folder_id)]),
         None => redirect!(library::index),
     })
+}
+
+/// Where the current organization's uploads go, or a `503` until it has storage.
+pub async fn upload_location() -> laravel::Result<StorageLocation> {
+    match StorageLocation::default_for(Organization::current_id()?).await? {
+        Some(location) => Ok(location),
+        None => laravel::abort!(503, "No storage location is set up for uploads yet."),
+    }
 }
 
 /// Lowercases, trims, and dedupes tags, keeping the order they were given in.

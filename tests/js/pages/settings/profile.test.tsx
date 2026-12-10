@@ -8,7 +8,7 @@ describe('profile', () => {
     it('updates the name and email', async () => {
         const { user, visit } = renderPage(Profile, { props, shared, url: '/settings/profile' });
 
-        expect(screen.getByText("You're editor on this workspace.")).toBeInTheDocument();
+        expect(screen.getByText("You're Editor in Default.")).toBeInTheDocument();
         await user.clear(screen.getByLabelText('Name'));
         await user.type(screen.getByLabelText('Name'), 'Ada King');
         await user.click(screen.getByRole('button', { name: 'Save' }));

@@ -5,7 +5,7 @@ use serde_json::json;
 
 use crate::config::dam::Dam;
 use crate::http::resources::{AssetResource, Visibilities};
-use crate::models::{Asset, AssetKind, Folder, User, Visibility};
+use crate::models::{Asset, AssetKind, Folder, Organization, Permission, User, Visibility};
 
 #[laravel::query]
 pub struct LibraryFilters {
@@ -25,14 +25,13 @@ pub struct FolderNode {
 }
 
 #[laravel::auth::page(home)]
-pub async fn index(_user: Authenticated<User>, Query(filters): Query<LibraryFilters>) -> laravel::Result<Page> {
-    let folder = match filters.folder {
-        Some(id) => Some(Folder::find_or_fail(id).await?),
-        None => None,
-    };
+pub async fn index(user: Authenticated<User>, Query(filters): Query<LibraryFilters>) -> laravel::Result<Page> {
+    user.authorize(Permission::ViewAssets, ()).await?;
+    let organization_id = Organization::current_id()?;
+    let folder = Folder::find_current_optional(filters.folder).await?;
     let searching = filters.q.is_some() || filters.kind.is_some() || filters.tag.is_some();
 
-    let mut query = Asset::query().filter(Asset::is_active());
+    let mut query = Asset::query().filter(Asset::organization_id.eq(organization_id) & Asset::is_active());
     query = match (&folder, searching) {
         (Some(folder), true) => query.filter(Asset::folder_id.is_in(folder.subtree_ids().await?)),
         (Some(folder), false) => query.filter(Asset::folder_id.eq(folder.id)),
@@ -67,7 +66,7 @@ pub async fn index(_user: Authenticated<User>, Query(filters): Query<LibraryFilt
         Some(folder) => folder.ancestry().await?,
         None => Vec::new(),
     };
-    let folders = Folder::children_of(folder.as_ref().map(|folder| folder.id)).await?;
+    let folders = Folder::children_of(organization_id, folder.as_ref().map(|folder| folder.id)).await?;
     let tree = folder_tree().await?;
     let dam = Dam::current();
 
@@ -86,8 +85,10 @@ pub async fn index(_user: Authenticated<User>, Query(filters): Query<LibraryFilt
     ))
 }
 
+/// The current organization's folders.
 pub async fn folder_tree() -> laravel::Result<Vec<FolderNode>> {
     Ok(Folder::query()
+        .filter(Folder::organization_id.eq(Organization::current_id()?))
         .order_by(Folder::name)
         .get()
         .await?

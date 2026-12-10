@@ -1,4 +1,4 @@
-use app::models::{Asset, Derivative, Folder, Preset};
+use app::models::{Asset, Derivative, Folder, Organization, Preset};
 use app::support::delivery;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -101,7 +101,7 @@ async fn presets_expand_into_their_transformation(app: Application) -> laravel::
     let editor = crate::editor().await?;
     crate::storage().await?;
     let asset = crate::upload(&app, &editor, None).await?;
-    create!(Preset {
+    create!(Preset::factory() {
         name: "tiny",
         transformation: "c_fill,w_20,h_20"
     })
@@ -114,6 +114,26 @@ async fn presets_expand_into_their_transformation(app: Application) -> laravel::
     let image = latest_rendition(&asset).await?;
     assert_eq!((image.width(), image.height()), (20, 20));
     app.get(format!("/media/t_missing/{}.png", asset.public_id))
+        .await
+        .assert_bad_request();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn presets_come_from_the_assets_organization(app: Application) -> laravel::Result<()> {
+    let editor = crate::editor().await?;
+    crate::storage().await?;
+    let asset = crate::upload(&app, &editor, None).await?;
+    let elsewhere = Organization::factory().create().await?;
+    create!(Preset::factory() {
+        organization_id: elsewhere.id,
+        name: "theirs",
+        transformation: "c_fill,w_20,h_20"
+    })
+    .await?;
+
+    app.get(format!("/media/t_theirs/{}.png", asset.public_id))
         .await
         .assert_bad_request();
 
@@ -206,7 +226,7 @@ async fn signed_mode_requires_signatures_except_for_presets(app: Application) ->
     let editor = crate::editor().await?;
     crate::storage().await?;
     let asset = crate::upload(&app, &editor, None).await?;
-    create!(Preset {
+    create!(Preset::factory() {
         name: "tiny",
         transformation: "w_20"
     })

@@ -4,15 +4,17 @@ mod folders;
 mod invitations;
 mod library;
 mod media;
+mod members;
+mod organizations;
 mod presets;
 mod profile;
+mod roles;
 mod sessions;
 mod setup;
 mod share_links;
 mod storage_locations;
 mod trash;
 mod user_password_command;
-mod users;
 
 use std::path::Path;
 
@@ -32,6 +34,10 @@ pub async fn editor() -> laravel::Result<User> {
 
 pub async fn viewer() -> laravel::Result<User> {
     User::factory().viewer().create().await
+}
+
+pub async fn super_admin() -> laravel::Result<User> {
+    User::factory().super_admin().create().await
 }
 
 pub async fn storage() -> laravel::Result<StorageLocation> {

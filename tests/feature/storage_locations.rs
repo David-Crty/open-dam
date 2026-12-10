@@ -1,10 +1,10 @@
-use app::models::{Asset, Driver, S3Credentials, StorageLocation, StorageSettings};
+use app::models::{Asset, Driver, Organization, S3Credentials, StorageLocation, StorageSettings};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
 #[laravel::test]
-async fn admins_add_local_storage_after_a_write_check(app: Application) -> laravel::Result<()> {
-    let admin = crate::admin().await?;
+async fn super_admins_add_local_storage_after_a_write_check(app: Application) -> laravel::Result<()> {
+    let admin = crate::super_admin().await?;
     let current = crate::storage().await?;
     let root = std::env::temp_dir()
         .join("open-dam-tests")
@@ -92,6 +92,7 @@ async fn admins_see_every_location_without_its_secret(app: Application) -> larav
     let local = create!(StorageLocation::factory() { name: "Local storage" }).await?;
     Asset::factory().on(&local).create().await?;
     create!(StorageLocation {
+        organization_id: Organization::DEFAULT_ID,
         name: "Archive bucket",
         driver: Driver::S3,
         settings: (StorageSettings {
@@ -118,6 +119,56 @@ async fn admins_see_every_location_without_its_secret(app: Application) -> larav
         "the secret key never reaches the page"
     );
     crate::export_page_fixture(&response, "default");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn organization_admins_cannot_point_storage_at_the_server(app: Application) -> laravel::Result<()> {
+    let admin = crate::admin().await?;
+    let local = crate::storage().await?;
+
+    app.post("/settings/storage-locations")
+        .acting_as(&admin)
+        .from("/settings/storage-locations")
+        .form([("name", "Sneaky"), ("driver", "local"), ("root", "/etc")])
+        .await
+        .assert_redirect_back_with_errors(&["driver"]);
+    app.put(format!("/settings/storage-locations/{}", local.id))
+        .acting_as(&admin)
+        .from("/settings/storage-locations")
+        .form([("name", "Sneaky"), ("driver", "local"), ("root", "/etc")])
+        .await
+        .assert_redirect_back_with_errors(&["driver"]);
+    app.put(format!("/settings/storage-locations/{}", local.id))
+        .acting_as(&admin)
+        .form([
+            ("name", "Renamed"),
+            ("driver", "local"),
+            ("root", local.settings.root.as_deref().unwrap()),
+        ])
+        .await
+        .assert_redirect_to("/settings/storage-locations");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn other_organizations_storage_is_out_of_reach(app: Application) -> laravel::Result<()> {
+    let admin = crate::admin().await?;
+    let elsewhere = Organization::factory().create().await?;
+    let theirs = create!(StorageLocation::factory() { organization_id: elsewhere.id, is_default: false }).await?;
+
+    app.get("/settings/storage-locations")
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .has_count("locations", 0);
+    app.delete(format!("/settings/storage-locations/{}", theirs.id))
+        .acting_as(&admin)
+        .await
+        .assert_not_found();
+    app.assert_model_exists(&theirs).await;
 
     Ok(())
 }

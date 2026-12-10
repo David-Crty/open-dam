@@ -53,7 +53,7 @@ pub async fn show(
         .into_iter()
         .skip_while(|folder| folder.id != root.id)
         .collect();
-    let folders = Folder::children_of(Some(current.id)).await?;
+    let folders = Folder::children_of(current.organization_id, Some(current.id)).await?;
     let page = Asset::query()
         .filter(Asset::folder_id.eq(current.id) & Asset::is_active())
         .order_by(Asset::title)
