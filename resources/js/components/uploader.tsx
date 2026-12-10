@@ -1,9 +1,10 @@
 import { router } from '@inertiajs/react';
 import { CheckCircle2, CircleAlert, Loader2, Upload, X } from 'lucide-react';
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { type DragEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
+import { isAssetDrag } from '@/hooks/use-asset-drag';
 import { uploadFile } from '@/lib/http';
 import { cn } from '@/lib/utils';
 
@@ -65,7 +66,12 @@ export function UploadZone({
                 setQueue((current) =>
                     current.map((q) =>
                         q.id === item.id
-                            ? { ...q, progress: 1, status: result.ok ? 'done' : 'failed', error: result.error }
+                            ? {
+                                  ...q,
+                                  progress: 1,
+                                  status: result.ok ? 'done' : 'failed',
+                                  error: result.error,
+                              }
                             : q,
                     ),
                 ),
@@ -88,16 +94,20 @@ export function UploadZone({
         <div
             className="relative flex flex-1 flex-col gap-6"
             onDragEnter={(event) => {
-                if (!event.dataTransfer.types.includes('Files')) return;
+                if (!carriesFiles(event)) return;
                 depth.current++;
                 setDragging(true);
             }}
-            onDragLeave={() => {
+            onDragLeave={(event) => {
+                if (!carriesFiles(event)) return;
                 depth.current--;
                 if (depth.current <= 0) setDragging(false);
             }}
-            onDragOver={(event) => event.preventDefault()}
+            onDragOver={(event) => {
+                if (carriesFiles(event)) event.preventDefault();
+            }}
             onDrop={(event) => {
+                if (!carriesFiles(event)) return;
                 event.preventDefault();
                 depth.current = 0;
                 setDragging(false);
@@ -133,6 +143,10 @@ export function UploadZone({
             )}
         </div>
     );
+}
+
+function carriesFiles(event: DragEvent) {
+    return event.dataTransfer.types.includes('Files') && !isAssetDrag(event);
 }
 
 function UploadQueue({ queue, onClear }: { queue: QueuedFile[]; onClear: () => void }) {

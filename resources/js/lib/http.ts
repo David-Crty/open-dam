@@ -1,6 +1,8 @@
 import { HttpResponseError } from '@inertiajs/core';
 import { http } from '@inertiajs/react';
 
+import { forgetPrefetchedPages } from '@/lib/freshness';
+
 interface ErrorPayload {
     message?: string;
     errors?: Record<string, string | string[]>;
@@ -15,6 +17,7 @@ export async function postJson<T>(url: string, body: unknown): Promise<T> {
             data: body,
             headers: { Accept: 'application/json' },
         });
+        forgetPrefetchedPages();
         return JSON.parse(response.data) as T;
     } catch (error) {
         throw new Error(errorMessage(error));
@@ -44,6 +47,7 @@ export async function uploadFile<T>(
             headers: { Accept: 'application/json' },
             onUploadProgress: (event) => onProgress(event.progress ?? 0),
         });
+        forgetPrefetchedPages();
         return { ok: true, data: JSON.parse(response.data) as T };
     } catch (error) {
         return { ok: false, error: errorMessage(error) };

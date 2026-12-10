@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 
 import { fakeHttp, lastRequest, settleHttp } from '@tests/fake-http';
 import { props, shared } from '@tests/fixtures/Library/Index/default';
@@ -11,6 +11,33 @@ import LibraryIndex from '@/pages/Library/Index';
 const beach = props.assets.data.find((asset) => asset.title === 'Beach sunset')!;
 const guidelines = props.assets.data.find((asset) => asset.title === 'Brand guidelines')!;
 const internal = props.folders.find((folder) => folder.name === 'Internal')!;
+
+const card = (title: string) =>
+    screen.getByRole('checkbox', { name: `Select ${title}` }).closest<HTMLElement>('[draggable="true"]')!;
+
+/** jsdom has no DataTransfer; this one keeps what the drag source sets, as a browser does. */
+function dataTransfer(files: File[] = []) {
+    const data = new Map<string, string>(files.length ? [['Files', '']] : []);
+    return {
+        get types() {
+            return [...data.keys()];
+        },
+        files,
+        effectAllowed: 'none',
+        dropEffect: 'none',
+        setData: (type: string, value: string) => data.set(type, value),
+        getData: (type: string) => data.get(type) ?? '',
+        setDragImage: vi.fn(),
+    };
+}
+
+function drag(source: HTMLElement, target: HTMLElement, transfer = dataTransfer()) {
+    fireEvent.dragStart(source, { dataTransfer: transfer });
+    fireEvent.dragOver(target, { dataTransfer: transfer });
+    fireEvent.drop(target, { dataTransfer: transfer });
+    fireEvent.dragEnd(source, { dataTransfer: transfer });
+    return transfer;
+}
 
 const render = (overrides: Partial<typeof props> = {}) =>
     renderPage(LibraryIndex, { props: { ...props, ...overrides }, shared, url: '/library' });
@@ -69,7 +96,7 @@ describe('library', () => {
         expect(lastVisit(visit).data).toEqual({ tag: 'summer' });
 
         visit.mockClear();
-        const { user: other } = render({ filters: { q: 'sun', kind: null, tag: 'summer' } });
+        const { user: other } = render({ filters: { ...props.filters, q: 'sun', tag: 'summer' } });
         expect(screen.getByText('Tag: summer')).toBeInTheDocument();
         await other.click(screen.getByRole('button', { name: 'Clear filters' }));
         expect(lastVisit(visit).data).toEqual({});
@@ -96,7 +123,7 @@ describe('library', () => {
         expect(screen.getByRole('button', { name: 'Choose files' })).toBeInTheDocument();
         unmount();
 
-        render({ assets: empty, filters: { q: 'nothing', kind: null, tag: null } });
+        render({ assets: empty, filters: { ...props.filters, q: 'nothing' } });
         expect(screen.getByText('No assets match these filters')).toBeInTheDocument();
     });
 
@@ -151,6 +178,7 @@ describe('library', () => {
 
     it('uploads chosen files one request each, then reloads the assets', async () => {
         const reload = vi.spyOn(router, 'reload').mockImplementation(() => undefined);
+        const flushAll = vi.spyOn(router, 'flushAll');
         const request = fakeHttp(() => ({ status: 201, body: { id: 99 } }));
         const { user } = render();
         const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
@@ -162,6 +190,7 @@ describe('library', () => {
         expect((lastRequest(request).json as FormData).get('file')).toBeInstanceOf(File);
         expect(screen.getByText('Uploaded 1 of 1')).toBeInTheDocument();
         expect(reload).toHaveBeenCalledWith({ only: ['assets'] });
+        expect(flushAll).toHaveBeenCalled();
     });
 
     it('shows why an upload failed, and refuses files over the limit without sending them', async () => {
@@ -181,5 +210,250 @@ describe('library', () => {
         expect(screen.getByText('The file field must be a file.')).toBeInTheDocument();
         expect(screen.getByText('Larger than 1 MB')).toBeInTheDocument();
         expect(request).toHaveBeenCalledTimes(1);
+    });
+
+    it('drags the selected assets onto a folder to move them all there', async () => {
+        const { user, visit } = render();
+
+        await user.click(screen.getByRole('checkbox', { name: 'Select Beach sunset' }));
+        await user.click(screen.getByRole('checkbox', { name: 'Select Brand guidelines' }));
+        const transfer = drag(card('Beach sunset'), screen.getByRole('link', { name: 'Internal' }));
+
+        expect(transfer.setDragImage).toHaveBeenCalled();
+        expect(lastVisit(visit)).toEqual({
+            url: '/asset-batch',
+            method: 'patch',
+            data: { ids: [beach.id, guidelines.id], folder_id: internal.id },
+        });
+
+        lastVisitOptions(visit).onSuccess?.({} as never);
+        expect(await screen.findByRole('checkbox', { name: 'Select Beach sunset' })).not.toBeChecked();
+    });
+
+    it('drags an asset that is not selected on its own', async () => {
+        const { user, visit } = render();
+
+        await user.click(screen.getByRole('checkbox', { name: 'Select Beach sunset' }));
+        drag(card('Brand guidelines'), screen.getByRole('link', { name: 'Internal' }));
+
+        expect(lastVisit(visit).data).toEqual({ ids: [guidelines.id], folder_id: internal.id });
+    });
+
+    it('drags an asset up to a parent folder or the library root through the breadcrumbs', () => {
+        const [parent] = folderProps.breadcrumbs;
+        const [asset] = folderProps.assets.data;
+        const { visit } = renderPage(LibraryIndex, { props: folderProps, shared, url: '/library' });
+        const breadcrumbs = within(screen.getByRole('navigation', { name: 'breadcrumb' }));
+
+        drag(card(asset!.title), breadcrumbs.getByRole('link', { name: parent!.name }));
+        expect(lastVisit(visit).data).toEqual({ ids: [asset!.id], folder_id: parent!.id });
+
+        drag(card(asset!.title), breadcrumbs.getByRole('link', { name: 'Library' }));
+        expect(lastVisit(visit).data).toEqual({ ids: [asset!.id], folder_id: null });
+    });
+
+    it('neither moves nor uploads an asset dropped back on its own folder', () => {
+        const request = fakeHttp(() => ({ status: 201, body: { id: 99 } }));
+        const { visit } = render();
+
+        const thumbnail = new File(['jpg'], 'thumbnail.jpg', { type: 'image/jpeg' });
+        drag(card('Beach sunset'), screen.getByRole('heading', { name: 'Library' }), dataTransfer([thumbnail]));
+
+        expect(visit).not.toHaveBeenCalled();
+        expect(request).not.toHaveBeenCalled();
+        expect(screen.queryByText(/Uploaded/)).not.toBeInTheDocument();
+    });
+
+    it('lets viewers drag nothing', () => {
+        renderPage(LibraryIndex, { props: viewerProps, shared: viewerShared, url: '/library' });
+
+        expect(document.querySelector('[draggable="true"]')).toBeNull();
+    });
+
+    it('uploads files dropped from the computer', async () => {
+        const request = fakeHttp(() => ({ status: 201, body: { id: 99 } }));
+        render();
+        const file = new File(['hello'], 'hello.png', { type: 'image/png' });
+
+        fireEvent.drop(screen.getByRole('heading', { name: 'Library' }), { dataTransfer: dataTransfer([file]) });
+        await settleHttp();
+
+        expect(lastRequest(request).url).toBe('/assets');
+    });
+
+    it('opens the current folder actions from its name, but only for folder managers', async () => {
+        const [, child] = folderProps.breadcrumbs;
+        const { user, unmount } = renderPage(LibraryIndex, { props: folderProps, shared, url: '/library' });
+
+        await user.click(screen.getByRole('button', { name: `${child!.name} actions` }));
+        expect(screen.getByRole('menuitem', { name: 'Edit folder' })).toBeInTheDocument();
+        expect(screen.getByRole('menuitem', { name: 'Delete folder' })).toBeInTheDocument();
+        unmount();
+
+        renderPage(LibraryIndex, { props: folderProps, shared: viewerShared, url: '/library' });
+        expect(screen.getByRole('heading', { name: child!.name })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: `${child!.name} actions` })).not.toBeInTheDocument();
+    });
+
+    it('folds the middle of a deep path into a menu', async () => {
+        const path = ['One', 'Two', 'Three', 'Four'].map((name, index) => ({
+            ...folderProps.folder!,
+            id: 100 + index,
+            name,
+        }));
+        const { user } = renderPage(LibraryIndex, {
+            props: { ...folderProps, folder: path.at(-1)!, breadcrumbs: path },
+            shared: viewerShared,
+            url: '/library',
+        });
+        const breadcrumbs = within(screen.getByRole('navigation', { name: 'breadcrumb' }));
+
+        expect(breadcrumbs.getByRole('link', { name: 'Three' })).toBeInTheDocument();
+        expect(breadcrumbs.queryByRole('link', { name: 'One' })).not.toBeInTheDocument();
+
+        await user.click(breadcrumbs.getByRole('button', { name: 'Show hidden folders' }));
+        expect(screen.getByRole('menuitem', { name: 'One' })).toHaveAttribute('href', '/library?folder=100');
+        expect(screen.getByRole('menuitem', { name: 'Two' })).toBeInTheDocument();
+    });
+
+    it('switches to a list, and remembers it', async () => {
+        const { user, unmount } = render();
+
+        expect(screen.getByRole('radio', { name: 'Grid' })).toBeChecked();
+        await user.click(screen.getByRole('radio', { name: 'List' }));
+
+        const rows = within(screen.getByRole('table')).getAllByRole('row');
+        expect(rows.map((row) => row.textContent)).toEqual(
+            expect.arrayContaining([expect.stringContaining('Internal'), expect.stringContaining('Beach sunset')]),
+        );
+        expect(screen.getByRole('link', { name: 'Internal' })).toHaveAttribute(
+            'href',
+            `/library?folder=${internal.id}`,
+        );
+        unmount();
+
+        render();
+        expect(screen.getByRole('radio', { name: 'List' })).toBeChecked();
+        expect(screen.getByRole('table')).toBeInTheDocument();
+    });
+
+    it('selects every asset of the page from the list header, and drags them onto a folder row', async () => {
+        localStorage.setItem('library-view', 'list');
+        const { user, visit } = render();
+
+        await user.click(screen.getByRole('checkbox', { name: 'Select all' }));
+        expect(screen.getByText('2 selected')).toBeInTheDocument();
+
+        const folderRow = screen.getByRole('link', { name: 'Internal' }).closest('tr')!;
+        drag(card('Brand guidelines'), folderRow);
+        expect(lastVisit(visit).data).toEqual({
+            ids: props.assets.data.map((asset) => asset.id),
+            folder_id: internal.id,
+        });
+
+        await user.click(screen.getByRole('checkbox', { name: 'Select all' }));
+        expect(screen.queryByText(/selected$/)).not.toBeInTheDocument();
+    });
+
+    it('shows subfolders without calling the folder empty when it has no assets', () => {
+        render({ assets: { ...props.assets, data: [] } });
+
+        expect(screen.getByRole('link', { name: 'Internal' })).toBeInTheDocument();
+        expect(screen.queryByText('This folder is empty')).not.toBeInTheDocument();
+    });
+
+    it('filters by type, uploader, and modification date from Drive-like chips', async () => {
+        const [person] = props.people;
+        const { user, visit } = render();
+
+        await user.click(screen.getByRole('button', { name: 'Type' }));
+        await user.click(screen.getByRole('menuitemradio', { name: 'Images' }));
+        expect(lastVisit(visit).data).toEqual({ kind: 'image' });
+
+        await user.click(screen.getByRole('button', { name: 'People' }));
+        await user.click(screen.getByRole('menuitemradio', { name: new RegExp(person!.name) }));
+        expect(lastVisit(visit).data).toEqual({ uploader: person!.id });
+
+        await user.click(screen.getByRole('button', { name: 'Modified' }));
+        await user.click(screen.getByRole('menuitemradio', { name: 'Last 7 days' }));
+        expect(lastVisit(visit).data).toEqual({ modified: 'past_week' });
+    });
+
+    it('shows the chosen filters on their chips, each cleared on its own', async () => {
+        const [person] = props.people;
+        const { user, visit } = render({ filters: { ...props.filters, uploader: person!.id, modified: 'today' } });
+
+        expect(screen.getByRole('button', { name: `People: ${person!.name}` })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Modified: Today' })).toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', { name: 'Clear modified filter' }));
+        expect(lastVisit(visit).data).toEqual({ uploader: person!.id });
+    });
+
+    it('lists who uploaded each asset and when it last changed', () => {
+        localStorage.setItem('library-view', 'list');
+        const [person] = props.people;
+        render();
+
+        const row = screen.getByRole('link', { name: 'Beach sunset' }).closest('tr')!;
+        expect(within(row).getByText(person!.name)).toBeInTheDocument();
+        expect(screen.getByRole('columnheader', { name: 'Modified' })).toBeInTheDocument();
+    });
+
+    it('offers more actions on each asset, in the grid and the list', async () => {
+        const { user, visit, unmount } = render();
+
+        await user.click(screen.getByRole('button', { name: 'More actions for Beach sunset' }));
+        expect(screen.getByRole('menuitem', { name: 'Open' })).toHaveAttribute('href', `/assets/${beach.id}`);
+        expect(screen.getByRole('menuitem', { name: 'Download' })).toHaveAttribute('href', beach.urls.original);
+        await user.click(screen.getByRole('menuitem', { name: 'Copy link' }));
+        expect(await navigator.clipboard.readText()).toBe(beach.urls.original);
+
+        await user.click(screen.getByRole('button', { name: 'More actions for Beach sunset' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Move to trash' }));
+        await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Move to trash' }));
+        expect(lastVisit(visit)).toEqual({ url: '/asset-batch', method: 'delete', data: { ids: [beach.id] } });
+        unmount();
+
+        localStorage.setItem('library-view', 'list');
+        const list = render();
+        await list.user.click(screen.getByRole('button', { name: 'More actions for Brand guidelines' }));
+        await list.user.click(screen.getByRole('menuitem', { name: 'Move' }));
+        await list.user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Move' }));
+        expect(lastVisit(list.visit)).toEqual({
+            url: '/asset-batch',
+            method: 'patch',
+            data: { ids: [guidelines.id], folder_id: null },
+        });
+    });
+
+    it('renames an asset from its menu', async () => {
+        const { user, visit } = render();
+
+        await user.click(screen.getByRole('button', { name: 'More actions for Beach sunset' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Rename' }));
+        const dialog = within(screen.getByRole('dialog'));
+        await user.clear(dialog.getByLabelText('Title'));
+        await user.type(dialog.getByLabelText('Title'), 'Golden hour');
+        await user.click(dialog.getByRole('button', { name: 'Rename' }));
+
+        expect(lastVisit(visit)).toEqual({
+            url: `/assets/${beach.id}`,
+            method: 'patch',
+            data: { title: 'Golden hour' },
+        });
+    });
+
+    it('leaves viewers only the actions that change nothing', async () => {
+        const { user } = renderPage(LibraryIndex, { props: viewerProps, shared: viewerShared, url: '/library' });
+        const [asset] = viewerProps.assets.data;
+
+        await user.click(screen.getByRole('button', { name: `More actions for ${asset!.title}` }));
+
+        expect(screen.getAllByRole('menuitem').map((item) => item.textContent?.trim())).toEqual([
+            'Open',
+            'Download',
+            'Copy link',
+        ]);
     });
 });

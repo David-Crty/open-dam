@@ -30,10 +30,12 @@ pub struct AssetResource {
     pub height: Option<u32>,
     pub dominant_color: Option<String>,
     pub folder_id: Option<u64>,
+    pub uploaded_by: Option<u64>,
     pub visibility: Visibility,
     pub transformable: bool,
     pub analyzed: bool,
     pub created_at: Timestamp,
+    pub updated_at: Timestamp,
     pub deleted_at: Option<Timestamp>,
     pub urls: AssetUrls,
 }
@@ -86,10 +88,12 @@ impl AssetResource {
             height: asset.height,
             dominant_color: asset.dominant_color,
             folder_id: asset.folder_id,
+            uploaded_by: asset.uploaded_by,
             visibility,
             transformable,
             analyzed: asset.analyzed_at.is_some(),
             created_at: asset.created_at,
+            updated_at: asset.updated_at,
             deleted_at: asset.deleted_at,
         }
     }

@@ -1,7 +1,8 @@
-use app::models::{Asset, AssetKind, Folder, Organization, Preset, ShareLink, Visibility};
+use app::models::{Asset, AssetKind, Folder, Organization, Preset, ShareLink, User, Visibility};
 use laravel::http::client::Attachment;
 use laravel::model::create;
 use laravel::testing::prelude::*;
+use laravel::time::Timestamp;
 
 #[laravel::test]
 async fn guests_must_log_in(app: Application) -> laravel::Result<()> {
@@ -78,11 +79,53 @@ async fn searching_looks_through_titles_and_tags(app: Application) -> laravel::R
 }
 
 #[laravel::test]
+async fn filtering_by_uploader_and_modification_date(app: Application) -> laravel::Result<()> {
+    let ada = create!(User::factory().editor() { name: "Ada" }).await?;
+    let bob = create!(User::factory().viewer() { name: "Bob" }).await?;
+    let uploaded = |at: &str, by: &User| {
+        app.travel_to(at.parse::<Timestamp>().unwrap());
+        create!(Asset::factory() { uploaded_by: Some(by.id) })
+    };
+    let last_year = uploaded("2025-12-31T23:00:00Z", &ada).await?;
+    let spring = uploaded("2026-04-01T10:00:00Z", &bob).await?;
+    let this_week = uploaded("2026-06-12T10:00:00Z", &ada).await?;
+    let today = uploaded("2026-06-15T08:00:00Z", &bob).await?;
+    app.travel_to("2026-06-15T12:00:00Z".parse::<Timestamp>()?);
+
+    assert_eq!(asset_ids(&app, &ada, "modified=today").await, [today.id]);
+    assert_eq!(
+        asset_ids(&app, &ada, "modified=past_week").await,
+        [today.id, this_week.id]
+    );
+    assert_eq!(
+        asset_ids(&app, &ada, "modified=this_year").await,
+        [today.id, this_week.id, spring.id]
+    );
+    assert_eq!(asset_ids(&app, &ada, "modified=last_year").await, [last_year.id]);
+    assert_eq!(
+        asset_ids(&app, &ada, &format!("uploader={}", ada.id)).await,
+        [this_week.id, last_year.id]
+    );
+
+    app.get("/library")
+        .acting_as(&ada)
+        .await
+        .assert_inertia()
+        .has_count("people", 2)
+        .equals("people.0.name", "Ada")
+        .equals("people.1.name", "Bob")
+        .equals("assets.data.0.uploaded_by", bob.id);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn editors_see_folders_assets_and_the_upload_limit(app: Application) -> laravel::Result<()> {
     let editor = crate::editor().await?;
     create!(Folder::factory() { name: "Campaigns" }).await?;
     create!(Folder::factory() { name: "Internal", visibility: Visibility::Private }).await?;
-    create!(Asset::factory().tagged(&["summer", "beach"]) { title: "Beach sunset" }).await?;
+    create!(Asset::factory().tagged(&["summer", "beach"]) { title: "Beach sunset", uploaded_by: Some(editor.id) })
+        .await?;
     create!(Asset::factory() {
         title: "Brand guidelines",
         filename: "brand-guidelines.pdf",
@@ -101,6 +144,7 @@ async fn editors_see_folders_assets_and_the_upload_limit(app: Application) -> la
         .component("Library/Index")
         .has_count("folders", 2)
         .has_count("assets.data", 2)
+        .has_count("people", 1)
         .equals("max_upload_mb", 100);
     crate::export_page_fixture(&response, "default");
 
@@ -195,4 +239,18 @@ async fn another_organizations_records_are_out_of_reach(app: Application) -> lar
     assert!(Asset::find_or_fail(theirs.id).await?.deleted_at.is_none());
 
     Ok(())
+}
+
+async fn asset_ids(app: &Application, user: &User, query: &str) -> Vec<u64> {
+    let page = app
+        .get(format!("/library?{query}"))
+        .acting_as(user)
+        .await
+        .assert_inertia();
+    page.prop("assets.data")
+        .and_then(|assets| assets.as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|asset| asset["id"].as_u64())
+        .collect()
 }

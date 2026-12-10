@@ -76,6 +76,13 @@ export interface Folder {
     updated_at?: string;
 }
 
+/** Someone who uploaded assets, as the library's "People" filter lists them. */
+export interface Person {
+    id: number;
+    name: string;
+    email: string;
+}
+
 export interface Asset {
     id: number;
     public_id: string;
@@ -92,10 +99,12 @@ export interface Asset {
     height: number | null;
     dominant_color: string | null;
     folder_id: number | null;
+    uploaded_by: number | null;
     visibility: Visibility;
     transformable: boolean;
     analyzed: boolean;
     created_at: string;
+    updated_at: string;
     deleted_at: string | null;
     urls: { original: string; thumbnail: string | null; preview: string | null };
 }
