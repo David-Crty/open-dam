@@ -5,6 +5,7 @@ COPY Cargo.toml Cargo.lock build.rs rustfmt.toml ./
 COPY .cargo .cargo
 COPY src src
 COPY database database
+COPY resources/sample-library resources/sample-library
 
 # Cache mounts keep the registry and compiled dependencies between local builds.
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
