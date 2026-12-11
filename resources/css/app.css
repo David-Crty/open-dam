@@ -21,6 +21,9 @@
     --color-brand-subtle: var(--brand-subtle);
     --color-destructive-subtle: var(--destructive-subtle);
     --color-success: var(--success);
+    --color-wordmark-from: var(--wordmark-from);
+    --color-wordmark-via: var(--wordmark-via);
+    --color-wordmark-to: var(--wordmark-to);
     --color-warning: var(--warning);
     --shadow-popover: var(--elevation-popover);
     --shadow-dialog: var(--elevation-dialog);
@@ -138,6 +141,10 @@
     --elevation-lift: 0 0 0 1px #d4cec7, 0 12px 24px -14px #1412102e;
     --elevation-glow: 0 0 0 1px #ff6b1a, 0 0 28px -8px #ff6b1a66;
     --grain-blend: multiply;
+    --wordmark-from: #c2410c;
+    --wordmark-via: #b03b0e;
+    --wordmark-to: #9a3410;
+    --wordmark-glow: #ff6b1a00;
 }
 
 .dark {
@@ -187,6 +194,10 @@
     --elevation-lift: 0 0 0 1px #3a3632, 0 12px 24px -12px #000000b3;
     --elevation-glow: 0 0 0 1px #ff6b1a, 0 0 32px -6px #ff6b1a80;
     --grain-blend: overlay;
+    --wordmark-from: #ffb07a;
+    --wordmark-via: #ff6b1a;
+    --wordmark-to: #e5520a;
+    --wordmark-glow: #ff6b1a59;
 }
 
 @layer base {

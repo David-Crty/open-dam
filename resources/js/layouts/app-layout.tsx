@@ -23,6 +23,7 @@ import { type ReactNode, useEffect } from 'react';
 import { toast } from 'sonner';
 
 import BrandMark from '@/components/brand-mark';
+import Wordmark from '@/components/wordmark';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import {
     DropdownMenu,
@@ -129,7 +130,7 @@ function OrganizationSwitcher({ name, auth }: { name: string; auth: Auth | null 
         <>
             <BrandMark />
             <div className="grid flex-1 text-left text-sm leading-tight">
-                <span className="truncate font-semibold">{name}</span>
+                <Wordmark name={name} className="truncate" />
                 <span className="truncate text-xs text-muted-foreground">
                     {auth?.organization.name ?? 'Digital asset management'}
                 </span>
