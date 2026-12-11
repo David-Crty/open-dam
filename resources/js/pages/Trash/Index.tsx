@@ -1,6 +1,8 @@
 import { router, usePage } from '@inertiajs/react';
 import { FolderX, RotateCcw, Trash2 } from 'lucide-react';
 
+import EmptyState from '@/components/empty-state';
+import PageHeader from '@/components/page-header';
 import AssetThumbnail from '@/components/asset-thumbnail';
 import ConfirmButton from '@/components/confirm-button';
 import Pagination from '@/components/pagination';
@@ -18,19 +20,14 @@ export default function TrashIndex({ assets, retention_days }: Props) {
     const canEdit = usePage<SharedProps>().props.auth?.can.delete_assets ?? false;
 
     return (
-        <AppLayout header={<h1 className="text-sm font-medium">Trash</h1>}>
-            <div>
-                <h1 className="text-xl font-semibold">Trash</h1>
-                <p className="text-sm text-muted-foreground">
-                    Trashed assets are deleted for good after {retention_days} days. Their URLs no longer work.
-                </p>
-            </div>
+        <AppLayout title="Trash">
+            <PageHeader
+                title="Trash"
+                description={`Trashed assets are deleted for good after ${retention_days} days. Their URLs no longer work.`}
+            />
 
             {assets.data.length === 0 ? (
-                <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-12 text-center">
-                    <Trash2 className="size-8 text-muted-foreground" />
-                    <p className="font-medium">The trash is empty</p>
-                </div>
+                <EmptyState icon={Trash2} title="The trash is empty" className="flex-1" />
             ) : (
                 <ul className="flex flex-col divide-y rounded-xl border">
                     {assets.data.map((asset) => (
@@ -45,7 +42,7 @@ export default function TrashIndex({ assets, retention_days }: Props) {
                                     {formatDate(asset.deleted_at)}
                                 </p>
                                 {asset.deleted_folder_path && (
-                                    <p className="mt-1 flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-400">
+                                    <p className="mt-1 flex items-start gap-1.5 text-xs text-warning">
                                         <FolderX className="mt-px size-3.5 shrink-0" />
                                         <span>
                                             Its folder “{asset.deleted_folder_path}” was deleted, so restoring puts it

@@ -127,9 +127,9 @@ export function UploadZone({
             {children(() => input.current?.click())}
 
             {dragging && (
-                <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-xl border-2 border-dashed border-primary bg-background/80 backdrop-blur-sm">
-                    <div className="flex flex-col items-center gap-2 text-primary">
-                        <Upload className="size-8" />
+                <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-xl border-2 border-primary bg-brand-subtle/85 shadow-glow backdrop-blur-sm">
+                    <div className="flex flex-col items-center gap-2 text-brand">
+                        <Upload className="size-8 animate-pop" />
                         <p className="font-medium">Drop files to upload them here</p>
                     </div>
                 </div>
@@ -153,7 +153,7 @@ function UploadQueue({ queue, onClear }: { queue: QueuedFile[]; onClear: () => v
     const done = queue.filter((item) => item.status === 'done').length;
 
     return (
-        <div className="fixed right-4 bottom-4 z-30 w-80 rounded-xl border bg-popover p-3 text-popover-foreground shadow-lg">
+        <div className="fixed right-4 bottom-4 z-30 w-80 rounded-xl bg-popover p-3 text-popover-foreground shadow-popover">
             <div className="mb-2 flex items-center justify-between">
                 <p className="text-sm font-medium">
                     Uploaded {done} of {queue.length}
@@ -166,7 +166,7 @@ function UploadQueue({ queue, onClear }: { queue: QueuedFile[]; onClear: () => v
                 {queue.map((item) => (
                     <li key={item.id} className="flex flex-col gap-1">
                         <div className="flex items-center gap-2 text-xs">
-                            {item.status === 'done' && <CheckCircle2 className="size-3.5 text-emerald-600" />}
+                            {item.status === 'done' && <CheckCircle2 className="size-3.5 animate-pop text-success" />}
                             {item.status === 'failed' && <CircleAlert className="size-3.5 text-destructive" />}
                             {(item.status === 'uploading' || item.status === 'queued') && (
                                 <Loader2 className="size-3.5 animate-spin text-muted-foreground" />

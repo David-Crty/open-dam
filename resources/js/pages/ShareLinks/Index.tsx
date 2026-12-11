@@ -1,6 +1,8 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { Lock, Share2 } from 'lucide-react';
 
+import EmptyState from '@/components/empty-state';
+import PageHeader from '@/components/page-header';
 import ConfirmButton from '@/components/confirm-button';
 import CopyButton from '@/components/copy-button';
 import { Badge } from '@/components/ui/badge';
@@ -36,18 +38,13 @@ export default function ShareLinksIndex({ links }: Props) {
     const canEdit = usePage<SharedProps>().props.auth?.can.share_assets ?? false;
 
     return (
-        <AppLayout header={<h1 className="text-sm font-medium">Share links</h1>}>
-            <div>
-                <h1 className="text-xl font-semibold">Share links</h1>
-                <p className="text-sm text-muted-foreground">
-                    Public links to assets and folders. Create them from an asset page or a folder's menu.
-                </p>
-            </div>
+        <AppLayout title="Share links">
+            <PageHeader
+                title="Share links"
+                description="Public links to assets and folders. Create them from an asset page or a folder's menu."
+            />
             {links.length === 0 ? (
-                <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed p-12 text-center">
-                    <Share2 className="size-8 text-muted-foreground" />
-                    <p className="font-medium">Nothing is shared yet</p>
-                </div>
+                <EmptyState icon={Share2} title="Nothing is shared yet" />
             ) : (
                 <div className="rounded-xl border">
                     <Table>

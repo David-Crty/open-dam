@@ -1,7 +1,10 @@
 import { router, useForm, usePage } from '@inertiajs/react';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { Pencil, Plus, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 
+import { Code } from '@/components/code';
+import EmptyState from '@/components/empty-state';
+import PageHeader from '@/components/page-header';
 import ConfirmButton from '@/components/confirm-button';
 import InputError from '@/components/input-error';
 import TransformationEditor from '@/components/transformation-editor';
@@ -36,31 +39,33 @@ export default function PresetsIndex({ presets, samples }: Props) {
     const sample = samples[0];
 
     return (
-        <AppLayout header={<h1 className="text-sm font-medium">Presets</h1>}>
-            <div className="flex flex-wrap items-start gap-3">
-                <div className="min-w-0 flex-1">
-                    <h1 className="text-xl font-semibold">Presets</h1>
-                    <p className="text-sm text-muted-foreground">
-                        Named transformations, delivered as <code className="text-xs">/media/t_name/id.jpg</code>. They
-                        work without a signature even when ad-hoc transformations need one.
-                    </p>
-                </div>
-                {canEdit && (
-                    <PresetDialog
-                        sample={sample}
-                        trigger={
-                            <Button>
-                                <Plus /> New preset
-                            </Button>
-                        }
-                    />
-                )}
-            </div>
+        <AppLayout title="Presets">
+            <PageHeader
+                title="Presets"
+                description={
+                    <>
+                        Named transformations, delivered as <Code>/media/t_name/id.jpg</Code>. They work without a
+                        signature even when ad-hoc transformations need one.
+                    </>
+                }
+                actions={
+                    canEdit && (
+                        <PresetDialog
+                            sample={sample}
+                            trigger={
+                                <Button>
+                                    <Plus /> New preset
+                                </Button>
+                            }
+                        />
+                    )
+                }
+            />
 
             {presets.length === 0 ? (
-                <div className="rounded-xl border border-dashed p-12 text-center text-sm text-muted-foreground">
+                <EmptyState icon={SlidersHorizontal}>
                     No presets yet. Create one for each image size your sites use.
-                </div>
+                </EmptyState>
             ) : (
                 <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                     {presets.map((preset) => (
@@ -71,9 +76,7 @@ export default function PresetsIndex({ presets, samples }: Props) {
                             </CardHeader>
                             <CardContent className="flex flex-col gap-3">
                                 {sample && <PresetPreview sample={sample} transformation={`t_${preset.name}`} />}
-                                <code className="truncate rounded bg-muted px-2 py-1 text-xs">
-                                    {preset.transformation}
-                                </code>
+                                <Code className="truncate px-2 py-1">{preset.transformation}</Code>
                                 {canEdit && (
                                     <div className="flex gap-2">
                                         <PresetDialog
@@ -177,9 +180,9 @@ function PresetDialog({
                     <div className="grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
                         <TransformationEditor value={steps} onChange={changeSteps} error={form.errors.transformation} />
                         <div className="flex flex-col gap-2 lg:sticky lg:top-0 lg:self-start">
-                            <code className="truncate rounded bg-muted px-2 py-1 text-xs">
+                            <Code className="truncate px-2 py-1">
                                 {form.data.transformation || 'No parameters yet'}
-                            </code>
+                            </Code>
                             {sample && form.data.transformation && (
                                 <PresetPreview sample={sample} transformation={form.data.transformation} />
                             )}

@@ -176,7 +176,7 @@ function FilterChip({
     }
 
     return (
-        <span className={cn(chip, 'gap-0 bg-primary/15 p-0')}>
+        <span className={cn(chip, 'gap-0 bg-brand-subtle text-brand p-0')}>
             {menu(
                 <button
                     type="button"
@@ -194,7 +194,7 @@ function FilterChip({
 
 function ActiveChip({ label, name, onClear }: { label: string; name: string; onClear: () => void }) {
     return (
-        <span className={cn(chip, 'gap-0 bg-primary/15 p-0 pl-3')}>
+        <span className={cn(chip, 'gap-0 bg-brand-subtle text-brand p-0 pl-3')}>
             {label}
             <ClearButton label={name} onClear={onClear} />
         </span>

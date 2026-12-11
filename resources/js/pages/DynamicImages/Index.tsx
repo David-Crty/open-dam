@@ -2,6 +2,9 @@ import { Link, usePage } from '@inertiajs/react';
 import { Power } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 
+import { CodeBlock } from '@/components/code';
+import EmptyState from '@/components/empty-state';
+import PageHeader from '@/components/page-header';
 import TransformationEditor from '@/components/transformation-editor';
 import TransformationPreview from '@/components/transformation-preview';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -72,23 +75,17 @@ function sourceBody(fields: SourceFields): Record<string, string | number> | nul
 
 export default function DynamicImagesIndex({ enabled, allowed, local_root, presets, locations }: Props) {
     return (
-        <AppLayout header={<h1 className="text-sm font-medium">Dynamic images</h1>}>
-            <div>
-                <h1 className="text-xl font-semibold">Dynamic Image Transformation</h1>
-                <p className="text-sm text-muted-foreground">
-                    Resize and convert an image from an S3 bucket, a public URL, or the server's source directory,
-                    without importing it. Each URL is signed, and its result is saved in your default storage.
-                </p>
-            </div>
+        <AppLayout title="Dynamic images">
+            <PageHeader
+                title="Dynamic Image Transformation"
+                description="Resize and convert an image from an S3 bucket, a public URL, or the server's source directory, without importing it. Each URL is signed, and its result is saved in your default storage."
+            />
             {enabled ? (
                 <Workbench localRoot={local_root} presets={presets} locations={locations} />
             ) : (
-                <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed p-12 text-center">
-                    <Power className="size-8 text-muted-foreground" />
-                    <p className="max-w-md text-sm text-muted-foreground">
-                        <TurnOnHint allowed={allowed} />
-                    </p>
-                </div>
+                <EmptyState icon={Power}>
+                    <TurnOnHint allowed={allowed} />
+                </EmptyState>
             )}
         </AppLayout>
     );
@@ -279,18 +276,14 @@ function Workbench({ localRoot, presets, locations }: { localRoot: string; prese
                     {body ? (
                         <TransformationPreview {...preview} original={preview.result?.original} />
                     ) : (
-                        <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
-                            Choose an image to see it transformed.
-                        </p>
+                        <EmptyState className="p-8">Choose an image to see it transformed.</EmptyState>
                     )}
                     {body && preview.result && (
                         <div className="flex flex-col gap-1.5">
                             <p className="text-xs text-muted-foreground">
                                 Source, encoded in the URL as base64url and covered by its signature
                             </p>
-                            <pre className="overflow-x-auto rounded-lg bg-muted p-3 text-xs">
-                                {JSON.stringify(preview.result.request, null, 2)}
-                            </pre>
+                            <CodeBlock>{JSON.stringify(preview.result.request, null, 2)}</CodeBlock>
                         </div>
                     )}
                 </div>

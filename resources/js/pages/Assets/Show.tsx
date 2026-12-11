@@ -2,6 +2,7 @@ import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { Download, ExternalLink, Lock, Share2, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import { type FormEvent, type ReactNode, useState } from 'react';
 
+import PageHeader from '@/components/page-header';
 import AssetThumbnail from '@/components/asset-thumbnail';
 import ConfirmButton from '@/components/confirm-button';
 import CopyButton from '@/components/copy-button';
@@ -34,7 +35,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useTransformationUrl } from '@/hooks/use-transformation-url';
 import AppLayout from '@/layouts/app-layout';
-import { formatBytes, formatDate, formatDateTime } from '@/lib/format';
+import { fileSummary, formatBytes, formatDate, formatDateTime } from '@/lib/format';
 import { fixedFormat, type Step, toTransformationString } from '@/lib/transformations';
 import { cn } from '@/lib/utils';
 import type { Asset, Folder, SharedProps } from '@/types';
@@ -84,59 +85,56 @@ export default function AssetShow({
 
     return (
         <AppLayout header={<AssetBreadcrumbs breadcrumbs={breadcrumbs} title={asset.title} />}>
-            <div className="flex flex-wrap items-start gap-3">
-                <div className="min-w-0 flex-1 basis-64">
-                    <div className="flex items-center gap-2">
-                        <h1 className="min-w-0 truncate text-xl font-semibold">{asset.title}</h1>
-                        {asset.visibility === 'private' && (
-                            <Badge variant="secondary">
-                                <Lock /> Private
-                            </Badge>
+            <PageHeader
+                title={asset.title}
+                badge={
+                    asset.visibility === 'private' && (
+                        <Badge variant="secondary">
+                            <Lock /> Private
+                        </Badge>
+                    )
+                }
+                description={fileSummary(asset.filename, asset)}
+                actions={
+                    <>
+                        {can?.share_assets && (
+                            <ShareDialog
+                                target={{ asset_id: asset.id }}
+                                defaultName={asset.title}
+                                trigger={
+                                    <Button variant="outline">
+                                        <Share2 /> Share
+                                    </Button>
+                                }
+                            />
                         )}
-                    </div>
-                    <p className="text-sm text-muted-foreground">
-                        {asset.filename} · {formatBytes(asset.size)}
-                        {asset.width && asset.height ? ` · ${asset.width}×${asset.height}` : ''}
-                    </p>
-                </div>
-                <div className="flex items-center gap-2">
-                    {can?.share_assets && (
-                        <ShareDialog
-                            target={{ asset_id: asset.id }}
-                            defaultName={asset.title}
-                            trigger={
-                                <Button variant="outline">
-                                    <Share2 /> Share
-                                </Button>
-                            }
-                        />
-                    )}
-                    <Button asChild>
-                        <a href={asset.urls.original} download={asset.filename}>
-                            <Download /> Download
-                        </a>
-                    </Button>
-                    {can?.delete_assets && (
-                        <ConfirmButton
-                            trigger={
-                                <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    aria-label="Move to trash"
-                                    title="Move to trash"
-                                    className="text-muted-foreground hover:text-destructive"
-                                >
-                                    <Trash2 />
-                                </Button>
-                            }
-                            title="Move this asset to the trash?"
-                            description="Its URLs stop working right away. You can restore it from the trash."
-                            action="Move to trash"
-                            onConfirm={() => router.delete(`/assets/${asset.id}`)}
-                        />
-                    )}
-                </div>
-            </div>
+                        <Button asChild>
+                            <a href={asset.urls.original} download={asset.filename}>
+                                <Download /> Download
+                            </a>
+                        </Button>
+                        {can?.delete_assets && (
+                            <ConfirmButton
+                                trigger={
+                                    <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        aria-label="Move to trash"
+                                        title="Move to trash"
+                                        className="text-muted-foreground hover:text-destructive"
+                                    >
+                                        <Trash2 />
+                                    </Button>
+                                }
+                                title="Move this asset to the trash?"
+                                description="Its URLs stop working right away. You can restore it from the trash."
+                                action="Move to trash"
+                                onConfirm={() => router.delete(`/assets/${asset.id}`)}
+                            />
+                        )}
+                    </>
+                }
+            />
 
             <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
                 <div className="flex min-w-0 flex-col gap-6">
@@ -193,11 +191,7 @@ function AssetPreview({ asset, transparent }: { asset: Asset; transparent: boole
                 <img
                     src={asset.urls.preview}
                     alt={asset.alt_text ?? asset.title}
-                    className={cn(
-                        'max-h-[65svh] max-w-full object-contain',
-                        transparent &&
-                            'bg-[repeating-conic-gradient(var(--muted)_0_25%,transparent_0_50%)] bg-[length:20px_20px]',
-                    )}
+                    className={cn('max-h-[65svh] max-w-full object-contain', transparent && 'checkerboard')}
                     style={{ backgroundColor: transparent ? undefined : (asset.dominant_color ?? undefined) }}
                 />
             ) : asset.kind === 'video' ? (

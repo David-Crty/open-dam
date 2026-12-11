@@ -64,7 +64,7 @@ function Pane({ label, compact, children }: { label?: string; compact: boolean; 
             {label && <figcaption className="text-xs text-muted-foreground">{label}</figcaption>}
             <div
                 className={cn(
-                    'flex aspect-video items-center justify-center overflow-hidden border bg-[repeating-conic-gradient(var(--muted)_0_25%,transparent_0_50%)] bg-[length:20px_20px]',
+                    'flex aspect-video items-center justify-center overflow-hidden checkerboard border',
                     compact ? 'rounded-lg' : 'rounded-xl',
                 )}
             >

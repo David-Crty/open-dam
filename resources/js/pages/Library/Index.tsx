@@ -2,6 +2,7 @@ import { router, usePage } from '@inertiajs/react';
 import { FolderInput, FolderPlus, Trash2, Upload, X } from 'lucide-react';
 import { useState } from 'react';
 
+import EmptyState from '@/components/empty-state';
 import ConfirmButton from '@/components/confirm-button';
 import FolderDialog from '@/components/folder-dialog';
 import { AssetGrid, AssetList, type LibraryItems, useLibraryView, ViewToggle } from '@/components/library/asset-views';
@@ -132,7 +133,7 @@ export default function LibraryIndex(props: Props) {
                         <Filters filters={filters} people={people} onChange={visit} />
 
                         {empty ? (
-                            <EmptyState searching={searching} canUpload={canUpload} onUpload={openPicker} />
+                            <LibraryEmptyState searching={searching} canUpload={canUpload} onUpload={openPicker} />
                         ) : view === 'list' ? (
                             <AssetList {...items} />
                         ) : (
@@ -173,7 +174,7 @@ function SelectionBar({
     const count = selected.length === 1 ? '1 asset' : `${selected.length} assets`;
 
     return (
-        <div className="sticky bottom-4 z-10 mx-auto flex items-center gap-2 rounded-xl border bg-popover p-2 pl-4 shadow-lg">
+        <div className="sticky bottom-4 z-10 mx-auto flex items-center gap-2 rounded-xl border bg-popover p-2 pl-4 shadow-popover">
             <span className="text-sm font-medium">{selected.length} selected</span>
             {onMove && (
                 <MoveDialog
@@ -207,7 +208,7 @@ function SelectionBar({
     );
 }
 
-function EmptyState({
+function LibraryEmptyState({
     searching,
     canUpload,
     onUpload,
@@ -217,23 +218,24 @@ function EmptyState({
     onUpload: () => void;
 }) {
     return (
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-xl border border-dashed p-12 text-center">
-            <Upload className="size-8 text-muted-foreground" />
-            <div>
-                <p className="font-medium">{searching ? 'No assets match these filters' : 'This folder is empty'}</p>
-                <p className="text-sm text-muted-foreground">
-                    {searching
-                        ? 'Try another search, or clear the filters.'
-                        : canUpload
-                          ? 'Drop files anywhere on this page, or choose them from your computer.'
-                          : 'People who can upload will add files here.'}
-                </p>
-            </div>
-            {!searching && canUpload && (
-                <Button onClick={onUpload}>
-                    <Upload /> Choose files
-                </Button>
-            )}
-        </div>
+        <EmptyState
+            icon={Upload}
+            title={searching ? 'No assets match these filters' : 'This folder is empty'}
+            action={
+                !searching &&
+                canUpload && (
+                    <Button onClick={onUpload}>
+                        <Upload /> Choose files
+                    </Button>
+                )
+            }
+            className="flex-1"
+        >
+            {searching
+                ? 'Try another search, or clear the filters.'
+                : canUpload
+                  ? 'Drop files anywhere on this page, or choose them from your computer.'
+                  : 'People who can upload will add files here.'}
+        </EmptyState>
     );
 }

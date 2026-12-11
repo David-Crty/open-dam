@@ -1,6 +1,7 @@
 import { Link, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
+import PageHeader from '@/components/page-header';
 import AppLayout from '@/layouts/app-layout';
 import { cn } from '@/lib/utils';
 import type { SharedProps } from '@/types';
@@ -20,7 +21,7 @@ export default function SettingsLayout({ title, children }: { title: string; chi
     ].filter((tab) => tab.visible);
 
     return (
-        <AppLayout header={<h1 className="truncate text-sm font-medium">Settings</h1>}>
+        <AppLayout title="Settings">
             <div className="flex flex-col gap-6 lg:flex-row">
                 <nav className="flex shrink-0 gap-1 overflow-x-auto lg:w-48 lg:flex-col">
                     {tabs.map((tab) => (
@@ -37,7 +38,7 @@ export default function SettingsLayout({ title, children }: { title: string; chi
                     ))}
                 </nav>
                 <div className="flex max-w-3xl min-w-0 flex-1 flex-col gap-6">
-                    <h2 className="text-lg font-semibold">{title}</h2>
+                    <PageHeader title={title} />
                     {children}
                 </div>
             </div>

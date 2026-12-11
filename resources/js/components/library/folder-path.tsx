@@ -16,7 +16,7 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { type MoveAssets, useAssetDropTarget } from '@/components/library/asset-drag';
+import { dropTarget, type MoveAssets, useAssetDropTarget } from '@/components/library/asset-drag';
 import { cn } from '@/lib/utils';
 import type { Folder } from '@/types';
 
@@ -113,7 +113,7 @@ function Crumb({ folderId, name, onMove }: { folderId: number | null; name: stri
             href={folderId === null ? '/library' : `/library?folder=${folderId}`}
             className={cn(
                 'block max-w-56 truncate rounded-full px-2 py-1 sm:px-4 transition-colors hover:bg-muted hover:text-foreground',
-                over && 'bg-primary/10 text-foreground ring-2 ring-primary',
+                over && cn(dropTarget, 'text-foreground'),
             )}
             {...handlers}
         >

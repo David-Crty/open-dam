@@ -2,6 +2,7 @@ import { Head, Link } from '@inertiajs/react';
 import { Download, Folder as FolderIcon } from 'lucide-react';
 import { useState } from 'react';
 
+import EmptyState from '@/components/empty-state';
 import AssetThumbnail from '@/components/asset-thumbnail';
 import Pagination from '@/components/pagination';
 import { Button } from '@/components/ui/button';
@@ -52,7 +53,7 @@ export default function SharedFolder({ share, folder, breadcrumbs, folders, asse
                         <Link
                             key={child.id}
                             href={`${base}?folder=${child.id}`}
-                            className="flex items-center gap-3 rounded-xl border bg-background p-3 text-sm hover:bg-muted"
+                            className="lift flex items-center gap-3 rounded-lg border bg-card p-3 text-sm"
                         >
                             <FolderIcon className="size-5 text-muted-foreground" />
                             <span className="truncate font-medium">{child.name}</span>
@@ -62,9 +63,7 @@ export default function SharedFolder({ share, folder, breadcrumbs, folders, asse
             )}
 
             {assets.data.length === 0 && folders.length === 0 ? (
-                <p className="rounded-xl border border-dashed p-12 text-center text-sm text-muted-foreground">
-                    This folder is empty.
-                </p>
+                <EmptyState icon={FolderIcon}>This folder is empty.</EmptyState>
             ) : (
                 <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
                     {assets.data.map((asset) => (
@@ -72,7 +71,7 @@ export default function SharedFolder({ share, folder, breadcrumbs, folders, asse
                             key={asset.id}
                             type="button"
                             onClick={() => setOpen(asset)}
-                            className="flex flex-col overflow-hidden rounded-xl border bg-background text-left hover:shadow-md"
+                            className="lift flex flex-col overflow-hidden rounded-lg border bg-card text-left"
                         >
                             <div className="aspect-square bg-muted">
                                 <AssetThumbnail asset={asset} />

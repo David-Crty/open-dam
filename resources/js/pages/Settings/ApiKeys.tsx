@@ -1,6 +1,7 @@
 import { router, useForm, usePage } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 
+import { CodeBlock } from '@/components/code';
 import ConfirmButton from '@/components/confirm-button';
 import { CopyField } from '@/components/copy-button';
 import InputError from '@/components/input-error';
@@ -169,11 +170,11 @@ export default function ApiKeys({ keys, permissions, granted }: Props) {
                     <CardTitle>Quick start</CardTitle>
                 </CardHeader>
                 <CardContent>
-                    <pre className="overflow-x-auto rounded-lg bg-muted p-3 text-xs">{`# Upload a file
+                    <CodeBlock>{`# Upload a file
 curl -H "Authorization: Bearer $KEY" -F file=@photo.jpg -F tags[]=campaign ${origin}/api/v1/assets
 
 # List assets, filtered by tag
-curl -H "Authorization: Bearer $KEY" "${origin}/api/v1/assets?tag=campaign"`}</pre>
+curl -H "Authorization: Bearer $KEY" "${origin}/api/v1/assets?tag=campaign"`}</CodeBlock>
                 </CardContent>
             </Card>
         </SettingsLayout>

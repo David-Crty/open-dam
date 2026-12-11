@@ -2,7 +2,6 @@ import { Link, router, usePage } from '@inertiajs/react';
 import {
     Building2,
     Check,
-    FolderOpen,
     Images,
     KeyRound,
     LogOut,
@@ -23,6 +22,7 @@ import {
 import { type ReactNode, useEffect } from 'react';
 import { toast } from 'sonner';
 
+import BrandMark from '@/components/brand-mark';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import {
     DropdownMenu,
@@ -59,7 +59,15 @@ interface NavItem {
     visible?: boolean;
 }
 
-export default function AppLayout({ children, header }: { children: ReactNode; header?: ReactNode }) {
+export default function AppLayout({
+    children,
+    title,
+    header,
+}: {
+    children: ReactNode;
+    title?: string;
+    header?: ReactNode;
+}) {
     const page = usePage<SharedProps>();
     const { auth, name } = page.props;
     const url = page.url;
@@ -89,7 +97,7 @@ export default function AppLayout({ children, header }: { children: ReactNode; h
     return (
         <TooltipProvider>
             <SidebarProvider>
-                <Sidebar collapsible="icon">
+                <Sidebar variant="inset" collapsible="icon">
                     <SidebarHeader>
                         <OrganizationSwitcher name={name} auth={auth} />
                     </SidebarHeader>
@@ -103,7 +111,9 @@ export default function AppLayout({ children, header }: { children: ReactNode; h
                 <SidebarInset>
                     <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
                         <SidebarTrigger className="-ml-1" />
-                        <div className="flex min-w-0 flex-1 items-center gap-2">{header}</div>
+                        <div className="flex min-w-0 flex-1 items-center gap-2">
+                            {header ?? <span className="truncate text-sm font-medium">{title}</span>}
+                        </div>
                     </header>
                     <main className="flex flex-1 flex-col gap-6 p-4 md:p-6">{children}</main>
                 </SidebarInset>
@@ -117,9 +127,7 @@ export default function AppLayout({ children, header }: { children: ReactNode; h
 function OrganizationSwitcher({ name, auth }: { name: string; auth: Auth | null }) {
     const brand = (
         <>
-            <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-                <FolderOpen className="size-4" />
-            </div>
+            <BrandMark />
             <div className="grid flex-1 text-left text-sm leading-tight">
                 <span className="truncate font-semibold">{name}</span>
                 <span className="truncate text-xs text-muted-foreground">

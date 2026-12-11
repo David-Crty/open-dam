@@ -15,6 +15,7 @@
     },
     "dependencies": {
         "@fontsource-variable/geist": "^5.3.1",
+        "@fontsource-variable/geist-mono": "^5.3.1",
         "@inertiajs/core": "^3.8.0",
         "@inertiajs/react": "^3.8.0",
         "@inertiajs/vite": "^3.8.0",

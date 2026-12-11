@@ -2,6 +2,9 @@ import { type DragEvent, useState } from 'react';
 
 const ASSET_IDS = 'application/x-open-dam-assets';
 
+/** How a folder or crumb looks while assets are dragged over it. */
+export const dropTarget = 'bg-brand-subtle shadow-glow';
+
 export type MoveAssets = (ids: number[], folderId: number | null) => void;
 
 /** Carries asset ids in a drag, showing a count when there are several. */

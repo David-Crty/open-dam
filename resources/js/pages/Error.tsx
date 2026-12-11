@@ -11,7 +11,7 @@ interface Props {
 
 export default function Error({ error }: Props) {
     return (
-        <div className="flex min-h-svh flex-col items-center justify-center gap-4 bg-muted p-6 text-center">
+        <div className="flex min-h-svh flex-col items-center justify-center gap-4 p-6 text-center grain">
             <Head title={String(error.status)} />
             <p className="text-5xl font-semibold tabular-nums">{error.status}</p>
             <p className="max-w-md text-muted-foreground">{error.message}</p>

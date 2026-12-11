@@ -3,14 +3,14 @@ import { Check, Folder as FolderIcon, LayoutGrid, List, Lock, MoreVertical } fro
 import { type DragEvent, type ReactNode, useState } from 'react';
 
 import AssetThumbnail from '@/components/asset-thumbnail';
-import { type MoveAssets, useAssetDropTarget } from '@/components/library/asset-drag';
+import { dropTarget, type MoveAssets, useAssetDropTarget } from '@/components/library/asset-drag';
 import AssetMenu from '@/components/library/asset-menu';
 import FolderMenu from '@/components/library/folder-menu';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { formatBytes, formatDate } from '@/lib/format';
+import { fileSummary, formatBytes, formatDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Asset, Folder, Person } from '@/types';
 
@@ -78,7 +78,7 @@ export function ViewToggle({ view, onChange }: { view: LibraryView; onChange: (v
                     onClick={() => onChange(value)}
                     className={cn(
                         'flex w-13 items-center justify-center gap-0.5 transition-colors first:rounded-l-full last:rounded-r-full hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                        view === value && 'bg-primary/15 text-foreground hover:bg-primary/20',
+                        view === value && 'bg-brand-subtle text-brand hover:bg-brand-subtle',
                     )}
                 >
                     {view === value && <Check className="size-3.5" />}
@@ -215,7 +215,7 @@ export function AssetList({
                             key={asset.id}
                             data-state={selected.includes(asset.id) ? 'selected' : undefined}
                             className={cn(
-                                'data-[state=selected]:bg-primary/10',
+                                'data-[state=selected]:bg-brand-subtle',
                                 dragged.includes(asset.id) && 'opacity-50',
                             )}
                             draggable={draggable}
@@ -309,8 +309,8 @@ function FolderTile({ folder, tree, onMove, manageFolders }: FolderItem) {
     return (
         <div
             className={cn(
-                'flex items-center rounded-xl border bg-card pr-1.5 text-sm transition-colors hover:bg-muted',
-                over && 'border-primary bg-primary/10 ring-2 ring-primary',
+                'lift flex items-center rounded-lg border bg-card pr-1.5 text-sm',
+                over && cn(dropTarget, 'border-primary [&_a>svg]:text-brand'),
             )}
             {...handlers}
         >
@@ -328,7 +328,7 @@ function FolderRow({ folder, tree, onMove, manageFolders, selectable }: FolderIt
     const { over, handlers } = useAssetDropTarget(folder.id, onMove);
 
     return (
-        <TableRow className={cn(over && 'bg-primary/10 outline-2 -outline-offset-2 outline-primary')} {...handlers}>
+        <TableRow className={cn(over && 'bg-brand-subtle outline-2 -outline-offset-2 outline-primary')} {...handlers}>
             {selectable && <TableCell />}
             <TableCell className="w-full max-w-0">
                 <Link href={`/library?folder=${folder.id}`} className="flex items-center gap-3 font-medium">
@@ -380,8 +380,8 @@ function AssetCard({
     return (
         <div
             className={cn(
-                'group relative flex flex-col overflow-hidden rounded-xl border bg-card transition hover:shadow-md',
-                selected && 'ring-2 ring-primary',
+                'group lift relative flex animate-rise flex-col overflow-hidden rounded-lg border bg-card',
+                selected && 'border-primary ring-1 ring-primary',
                 dragging && 'opacity-50',
             )}
             draggable={draggable}
@@ -391,7 +391,7 @@ function AssetCard({
             <Link href={`/assets/${asset.id}`} draggable={false} className="aspect-square overflow-hidden bg-muted">
                 <AssetThumbnail
                     asset={asset}
-                    className="pointer-events-none transition-transform group-hover:scale-[1.02]"
+                    className="pointer-events-none transition-transform duration-300 ease-out group-hover:scale-[1.03]"
                 />
             </Link>
             {selectable && (
@@ -420,8 +420,7 @@ function AssetCard({
                     {menu}
                 </div>
                 <p className="truncate text-xs text-muted-foreground">
-                    {asset.extension.toUpperCase()} · {formatBytes(asset.size)}
-                    {asset.width && asset.height ? ` · ${asset.width}×${asset.height}` : ''}
+                    {fileSummary(asset.extension.toUpperCase(), asset)}
                 </p>
                 {asset.tags.length > 0 && <Tags tags={asset.tags} onTag={onTag} />}
             </div>
@@ -434,7 +433,7 @@ function Tags({ tags, onTag, className }: { tags: string[]; onTag: (tag: string)
         <div className={cn('flex flex-wrap gap-1', className)}>
             {tags.slice(0, 3).map((tag) => (
                 <button key={tag} type="button" onClick={() => onTag(tag)}>
-                    <Badge variant="outline" className="text-[10px]">
+                    <Badge variant="secondary" className="text-[10px]">
                         {tag}
                     </Badge>
                 </button>

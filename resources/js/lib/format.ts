@@ -23,3 +23,12 @@ export function formatDateTime(value: string | null | undefined): string {
 export function roleLabel(role: string): string {
     return role.charAt(0).toUpperCase() + role.slice(1);
 }
+
+/** `name · 139 KB · 1366×720`, the line under an asset's title. */
+export function fileSummary(
+    name: string,
+    file: { size: number; width?: number | null; height?: number | null },
+): string {
+    const dimensions = file.width && file.height ? ` · ${file.width}×${file.height}` : '';
+    return `${name} · ${formatBytes(file.size)}${dimensions}`;
+}
