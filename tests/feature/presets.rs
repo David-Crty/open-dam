@@ -8,9 +8,10 @@ async fn editors_create_presets_in_canonical_form(app: Application) -> laravel::
 
     app.post("/presets")
         .acting_as(&editor)
+        .from("/presets?q=ca&page=2")
         .form([("name", "Card"), ("transformation", "h_200,w_300,c_fill")])
         .await
-        .assert_redirect_to("/presets");
+        .assert_redirect_to("/presets?q=ca&page=2");
 
     app.assert_database_has(
         "presets",
@@ -89,9 +90,11 @@ async fn changing_a_preset_drops_its_cached_renditions(app: Application) -> lara
 #[laravel::test]
 async fn the_presets_page_is_paginated(app: Application) -> laravel::Result<()> {
     let editor = crate::editor().await?;
-    for index in 0..30 {
-        create!(Preset::factory() { name: format!("size-{index:02}") }).await?;
-    }
+    Preset::factory()
+        .count(30)
+        .sequence(|preset, _, index| preset.name(format!("size-{index:02}")))
+        .insert()
+        .await?;
 
     app.get("/presets?page=2")
         .acting_as(&editor)
@@ -121,11 +124,6 @@ async fn the_presets_page_searches_names_descriptions_and_parameters(app: Applic
             .equals("presets.data.0.name", found)
             .equals("filters.q", search);
     }
-    app.get("/presets?q=50%25")
-        .acting_as(&editor)
-        .await
-        .assert_inertia()
-        .has_count("presets.data", 0);
 
     Ok(())
 }

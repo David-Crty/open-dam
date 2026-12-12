@@ -1,15 +1,10 @@
 import { screen } from '@testing-library/react';
 
-import { fakeHttp, lastRequest, settleHttp } from '@tests/fake-http';
+import { fakeHttp, lastRequest, previewLoaded } from '@tests/fake-http';
 import { props, shared } from '@tests/fixtures/DynamicImages/Index/default';
 import { props as disabled, shared as disabledShared } from '@tests/fixtures/DynamicImages/Index/disabled';
 import { renderPage } from '@tests/render-page';
 import DynamicImagesIndex from '@/pages/DynamicImages/Index';
-
-async function previewLoaded() {
-    await new Promise((resolve) => setTimeout(resolve, 350));
-    await settleHttp();
-}
 
 function answer() {
     return fakeHttp(({ data }) => {

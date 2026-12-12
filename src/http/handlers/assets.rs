@@ -4,7 +4,6 @@ use laravel::inertia::{self, Page, props};
 use laravel::pagination::Paginator;
 use laravel::prelude::*;
 use laravel::validation::Sometimes;
-use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::actions;
@@ -42,7 +41,6 @@ pub struct AssetChanges {
 }
 
 #[laravel::query]
-#[derive(Serialize)]
 pub struct PresetSearch {
     pub preset_search: Option<String>,
 }
@@ -83,7 +81,11 @@ pub async fn show(
     let visibility = asset.visibility().await?;
     let settings = OrganizationSettings::of(asset.organization_id).await?;
     let presets = preset_links(&asset, visibility, &settings, preset_search.as_deref()).await?;
-    let preset_names = Preset::names_for(asset.organization_id).await?;
+    let preset_names = if asset.is_transformable() {
+        Preset::names_for(asset.organization_id).await?
+    } else {
+        Vec::new()
+    };
     let metadata = asset.metadata.clone();
     let location = asset.location().await?.name;
     let path = asset.path.clone();
@@ -118,12 +120,7 @@ async fn preset_links(
         return Ok(None);
     }
 
-    let mut query = Preset::query().filter(Preset::organization_id.eq(asset.organization_id));
-    if let Some(search) = search {
-        query = query.filter(Preset::matching(search));
-    }
-    let page = query
-        .order_by(Preset::name)
+    let page = Preset::search(asset.organization_id, search)
         .paginate(8)
         .page_name("presets")
         .await?

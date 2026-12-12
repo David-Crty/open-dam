@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 
-import { fakeHttp, lastRequest, settleHttp } from '@tests/fake-http';
+import { fakeHttp, lastRequest, previewLoaded, settleHttp } from '@tests/fake-http';
 import { props, shared } from '@tests/fixtures/Assets/Show/default';
 import { props as documentProps, shared as viewerShared } from '@tests/fixtures/Assets/Show/document';
 import { props as privateProps, shared as privateShared } from '@tests/fixtures/Assets/Show/private';
@@ -9,12 +9,6 @@ import AssetShow from '@/pages/Assets/Show';
 
 const { asset } = props;
 const preview = (url: string) => ({ body: { url, transformation: 'x' } });
-
-/** Waits out the builder's debounce, then lets the preview request answer. */
-async function previewLoaded() {
-    await act(() => new Promise((resolve) => setTimeout(resolve, 350)));
-    await settleHttp();
-}
 
 function render() {
     const request = fakeHttp(() => preview('http://localhost/media/c_limit,w_800,f_auto/beach.jpg'));
@@ -121,7 +115,7 @@ describe('asset page', () => {
         expect(screen.getByRole('button', { name: 'Copied' })).toBeInTheDocument();
     });
 
-    it('pages through the preset links, reloading only them', async () => {
+    it('pages through and searches the preset links, reloading only them', async () => {
         const presets = {
             ...props.presets!,
             last_page: 2,
@@ -140,22 +134,10 @@ describe('asset page', () => {
         expect(screen.getByText('1–8 of 10')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Previous presets' })).toBeDisabled();
         await user.click(screen.getByRole('link', { name: 'Next presets' }));
-
         expect(lastVisit(visit).url).toBe(`/assets/${asset.id}?presets=2`);
         expect(lastVisitOptions(visit)).toEqual(expect.objectContaining({ only: ['presets'], preserveScroll: true }));
-    });
-
-    it('searches the preset links, reloading only them', async () => {
-        const presets = { ...props.presets!, last_page: 2, total: 10, from: 1, to: 8 };
-        const { user, visit } = renderPage(AssetShow, {
-            props: { ...props, presets },
-            shared,
-            url: `/assets/${asset.id}`,
-        });
-        await settleHttp();
 
         await user.type(screen.getByLabelText('Search presets'), 'hero');
-
         await waitFor(() =>
             expect(lastVisit(visit)).toEqual({
                 url: `/assets/${asset.id}`,

@@ -32,12 +32,7 @@ pub async fn index(user: Authenticated<User>, Query(filters): Query<PresetFilter
     user.authorize(Permission::ViewAssets, ()).await?;
     let organization_id = Organization::current_id()?;
 
-    let mut query = Preset::query().filter(Preset::organization_id.eq(organization_id));
-    if let Some(search) = &filters.q {
-        query = query.filter(Preset::matching(search));
-    }
-    let presets = query
-        .order_by(Preset::name)
+    let presets = Preset::search(organization_id, filters.q.as_deref())
         .paginate(24)
         .await?
         .with_query_string()
@@ -80,7 +75,7 @@ pub async fn store(Valid(form): Valid<PresetForm>) -> laravel::Result<Redirect> 
     .await?;
     inertia::flash("toast", "Preset created.")?;
 
-    Ok(redirect!(index))
+    Ok(Redirect::back())
 }
 
 pub async fn update(
@@ -109,7 +104,7 @@ pub async fn update(
     derivatives::forget_preset(preset.organization_id, &previous_name).await?;
     inertia::flash("toast", "Preset saved. Its cached renditions will be regenerated.")?;
 
-    Ok(redirect!(index))
+    Ok(Redirect::back())
 }
 
 pub async fn destroy(user: Authenticated<User>, preset: Preset) -> laravel::Result<Redirect> {
@@ -120,7 +115,7 @@ pub async fn destroy(user: Authenticated<User>, preset: Preset) -> laravel::Resu
     derivatives::forget_preset(organization_id, &name).await?;
     inertia::flash("toast", "Preset deleted.")?;
 
-    Ok(redirect!(index))
+    Ok(Redirect::back())
 }
 
 #[cfg(test)]

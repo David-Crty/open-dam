@@ -200,16 +200,17 @@ async fn each_organization_sees_only_its_own_library(app: Application) -> larave
         .await
         .assert_inertia()
         .has_count("assets.data", 1);
-    app.get("/presets")
+    app.get("/presets?q=c_fill")
         .acting_as(&editor)
         .await
         .assert_inertia()
         .has_count("presets.data", 0);
-    app.get("/share-links")
+    app.get("/share-links?status=active")
         .acting_as(&editor)
         .await
         .assert_inertia()
-        .has_count("links.data", 0);
+        .has_count("links.data", 0)
+        .equals("counts.all", 0);
     app.get(format!("/library?folder={}", their_folder.id))
         .acting_as(&editor)
         .await

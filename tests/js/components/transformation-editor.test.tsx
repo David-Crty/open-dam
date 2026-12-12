@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 
@@ -52,11 +52,11 @@ describe('TransformationEditor', () => {
         const { user, output } = setup();
 
         await user.click(screen.getByRole('button', { name: 'Adjust' }));
-        await user.type(screen.getByLabelText('Brightness'), '-20');
+        await user.type(screen.getByRole('textbox', { name: 'Brightness' }), '-20');
         await user.click(screen.getByRole('switch', { name: 'Negative' }));
         expect(output()).toBe('e_brightness:-20,e_negate');
 
-        await user.clear(screen.getByLabelText('Brightness'));
+        await user.clear(screen.getByRole('textbox', { name: 'Brightness' }));
         await user.click(screen.getByRole('switch', { name: 'Negative' }));
         expect(output()).toBe('');
     });
@@ -69,10 +69,10 @@ describe('TransformationEditor', () => {
         expect(screen.queryByRole('switch', { name: 'Grayscale' })).not.toBeInTheDocument();
         await user.click(screen.getByRole('button', { name: /^Adjust\s*Grayscale$/ }));
 
-        screen.getByRole('slider', { name: 'Blur slider' }).focus();
+        screen.getByRole('slider', { name: 'Blur' }).focus();
         await user.keyboard('{ArrowRight}{ArrowRight}');
         expect(output()).toBe('e_grayscale,e_blur:2');
-        expect(screen.getByLabelText('Blur')).toHaveValue('2');
+        expect(screen.getByRole('textbox', { name: 'Blur' })).toHaveValue('2');
 
         await user.keyboard('{Home}');
         expect(output()).toBe('e_grayscale');
@@ -139,7 +139,7 @@ describe('TransformationEditor', () => {
         const { user, output } = setup([{ width: 200 }], ['card']);
 
         await user.click(screen.getByRole('button', { name: 'Add step' }));
-        await user.click(screen.getAllByRole('button', { name: 'Adjust' })[1]!);
+        await user.click(within(screen.getByRole('group', { name: 'Step 2' })).getByRole('button', { name: 'Adjust' }));
         await user.click(screen.getByRole('switch', { name: 'Grayscale' }));
         expect(output()).toBe('w_200/e_grayscale');
 

@@ -13,13 +13,16 @@ describe('format', () => {
         expect(formatDate('2026-12-09T10:00:00Z')).toMatch(/2026/);
     });
 
-    it('says how long ago or how soon a moment is', () => {
-        const now = Date.parse('2026-12-10T12:00:00Z');
-
-        expect(formatRelative('2026-12-10T11:59:40Z', now)).toBe('now');
-        expect(formatRelative('2026-12-10T09:00:00Z', now)).toBe('3 hours ago');
-        expect(formatRelative('2026-12-08T12:00:00Z', now)).toBe('2 days ago');
-        expect(formatRelative('2026-12-13T12:00:00Z', now)).toBe('in 3 days');
+    it.each([
+        ['2026-12-10T11:59:40Z', 'now'],
+        ['2026-12-10T11:59:00Z', '1 minute ago'],
+        ['2026-12-10T09:00:00Z', '3 hours ago'],
+        ['2026-12-09T11:00:00Z', 'yesterday'],
+        ['2026-12-08T12:00:00Z', '2 days ago'],
+        ['2026-12-11T13:00:00Z', 'tomorrow'],
+        ['2026-12-13T12:00:00Z', 'in 3 days'],
+    ])('says %s is %s from noon on Dec 10', (moment, expected) => {
+        expect(formatRelative(moment, Date.parse('2026-12-10T12:00:00Z'))).toBe(expected);
     });
 
     it('capitalizes roles', () => {

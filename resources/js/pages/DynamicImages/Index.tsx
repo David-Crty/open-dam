@@ -4,19 +4,18 @@ import { type ReactNode, useState } from 'react';
 
 import { Code, CodeBlock } from '@/components/code';
 import EmptyState from '@/components/empty-state';
+import Field from '@/components/field';
 import PageHeader from '@/components/page-header';
 import TransformationEditor from '@/components/transformation-editor';
 import TransformationPreview from '@/components/transformation-preview';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { type TransformationUrl, useTransformationUrl } from '@/hooks/use-transformation-url';
 import AppLayout from '@/layouts/app-layout';
 import { type Step, toTransformationString } from '@/lib/transformations';
-import { cn } from '@/lib/utils';
 import type { SharedProps } from '@/types';
 
 interface Location {
@@ -319,24 +318,5 @@ function SignedSource({ request }: { request: Record<string, unknown> }) {
                 <CodeBlock>{JSON.stringify(request, null, 2)}</CodeBlock>
             </CollapsibleContent>
         </Collapsible>
-    );
-}
-
-function Field({
-    id,
-    label,
-    className,
-    children,
-}: {
-    id: string;
-    label: string;
-    className?: string;
-    children: ReactNode;
-}) {
-    return (
-        <div className={cn('flex min-w-0 flex-col gap-2', className)}>
-            <Label htmlFor={id}>{label}</Label>
-            {children}
-        </div>
     );
 }

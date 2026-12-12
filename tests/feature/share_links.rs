@@ -172,7 +172,8 @@ async fn the_share_links_page_lists_every_link(app: Application) -> laravel::Res
     let folder = create!(Folder::factory() { name: "Campaigns" }).await?;
     create!(ShareLink::factory() { name: "For the agency", asset_id: asset.id, created_by: editor.id, password: "secret" })
         .await?;
-    create!(ShareLink::factory() { name: "Press kit", folder_id: folder.id, expires_at: laravel::now() }).await?;
+    create!(ShareLink::factory() { name: "Press kit", folder_id: folder.id, expires_at: laravel::now().minus(1.days()) })
+        .await?;
 
     let response = app.get("/share-links").acting_as(&editor).await;
 
@@ -193,7 +194,8 @@ async fn the_share_links_page_lists_active_or_expired_links(app: Application) ->
     create!(ShareLink::factory() { name: "Open", asset_id: asset.id }).await?;
     create!(ShareLink::factory() { name: "Open for a week", asset_id: asset.id, expires_at: laravel::now().plus(7.days()) })
         .await?;
-    create!(ShareLink::factory() { name: "Closed", asset_id: asset.id, expires_at: laravel::now() }).await?;
+    create!(ShareLink::factory() { name: "Closed", asset_id: asset.id, expires_at: laravel::now().minus(1.days()) })
+        .await?;
 
     app.get("/share-links?status=active")
         .acting_as(&editor)
@@ -214,16 +216,20 @@ async fn the_share_links_page_lists_active_or_expired_links(app: Application) ->
 #[laravel::test]
 async fn the_share_links_page_is_paginated(app: Application) -> laravel::Result<()> {
     let editor = crate::editor().await?;
-    let asset = Asset::factory().create().await?;
-    for _ in 0..55 {
-        create!(ShareLink::factory() { asset_id: asset.id }).await?;
-    }
+    let asset_id = Asset::factory().create().await?.id;
+    ShareLink::factory()
+        .count(55)
+        .state(move |link, _| link.asset_id(asset_id))
+        .sequence(|link, _, index| link.name(format!("link-{index:02}")))
+        .insert()
+        .await?;
 
     app.get("/share-links?page=2")
         .acting_as(&editor)
         .await
         .assert_inertia()
         .has_count("links.data", 5)
+        .equals("links.data.0.name", "link-04")
         .equals("links.total", 55)
         .equals("counts.all", 55);
 

@@ -10,7 +10,7 @@ import { PaginationFooter } from '@/components/pagination';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import AppLayout from '@/layouts/app-layout';
 import { formatDate, formatRelative } from '@/lib/format';
@@ -81,111 +81,111 @@ export default function ShareLinksIndex({ links, filters, counts }: Props) {
                     opened.
                 </EmptyState>
             ) : (
-                <div className="flex flex-col gap-4">
-                    <Tabs value={status} onValueChange={showStatus}>
-                        <TabsList>
-                            {STATUSES.map(({ value, label }) => (
-                                <TabsTrigger key={value} value={value} className="gap-2 px-3">
-                                    {label}
-                                    <span className="text-xs text-muted-foreground tabular-nums">
-                                        {counts[value].toLocaleString()}
-                                    </span>
-                                </TabsTrigger>
-                            ))}
-                        </TabsList>
-                    </Tabs>
-                    {links.data.length === 0 ? (
-                        <EmptyState className="p-8">No {status} links.</EmptyState>
-                    ) : (
-                        <div className="rounded-xl border">
-                            <Table>
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead>Name</TableHead>
-                                        <TableHead>Shares</TableHead>
-                                        <TableHead>Status</TableHead>
-                                        <TableHead className="hidden md:table-cell">Views</TableHead>
-                                        <TableHead />
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {links.data.map((link) => (
-                                        <TableRow key={link.id}>
-                                            <TableCell className={cn(link.expired && 'opacity-60')}>
-                                                <p className="font-medium">{link.name}</p>
-                                                <p className="text-xs text-muted-foreground">
-                                                    {link.creator ?? 'Someone'} · {formatDate(link.created_at)}
-                                                </p>
-                                            </TableCell>
-                                            <TableCell className={cn(link.expired && 'opacity-60')}>
-                                                <Target link={link} />
-                                            </TableCell>
-                                            <TableCell>
-                                                <div className="flex items-center gap-1.5">
-                                                    <Status link={link} />
-                                                    {link.has_password && (
-                                                        <Protection icon={LockKeyhole} label="Password">
-                                                            Opens with a password
-                                                        </Protection>
-                                                    )}
-                                                    {link.allow_download && (
-                                                        <Protection icon={Download} label="Downloads">
-                                                            Visitors can download the originals
-                                                        </Protection>
-                                                    )}
-                                                </div>
-                                            </TableCell>
-                                            <TableCell className="hidden md:table-cell">
-                                                <p className="tabular-nums">
-                                                    {link.view_count} {link.view_count === 1 ? 'view' : 'views'}
-                                                </p>
-                                                {link.last_viewed_at && (
-                                                    <p className="text-xs text-muted-foreground">
-                                                        Last viewed {formatRelative(link.last_viewed_at)}
-                                                    </p>
-                                                )}
-                                            </TableCell>
-                                            <TableCell>
-                                                <div className="flex items-center justify-end gap-1">
-                                                    <CopyButton value={link.url} label="Copy link" iconOnly />
-                                                    <Button variant="ghost" size="icon-sm" asChild>
-                                                        <a
-                                                            href={link.url}
-                                                            target="_blank"
-                                                            rel="noreferrer"
-                                                            aria-label="Open link"
-                                                            title="Open link"
-                                                        >
-                                                            <ExternalLink />
-                                                        </a>
-                                                    </Button>
-                                                    {canEdit && (
-                                                        <ConfirmButton
-                                                            trigger={
-                                                                <Button variant="ghost" size="sm">
-                                                                    Revoke
-                                                                </Button>
-                                                            }
-                                                            title={`Revoke “${link.name}”?`}
-                                                            description="People who have it will no longer be able to open it."
-                                                            action="Revoke link"
-                                                            onConfirm={() =>
-                                                                router.delete(`/share-links/${link.id}`, {
-                                                                    preserveScroll: true,
-                                                                })
-                                                            }
-                                                        />
-                                                    )}
-                                                </div>
-                                            </TableCell>
+                <Tabs value={status} onValueChange={showStatus} className="gap-4">
+                    <TabsList>
+                        {STATUSES.map(({ value, label }) => (
+                            <TabsTrigger key={value} value={value} className="gap-2 px-3">
+                                {label}
+                                <span className="text-xs text-muted-foreground tabular-nums">
+                                    {counts[value].toLocaleString()}
+                                </span>
+                            </TabsTrigger>
+                        ))}
+                    </TabsList>
+                    <TabsContent value={status} className="flex flex-col gap-4">
+                        {links.data.length === 0 ? (
+                            <EmptyState className="p-8">No {status} links.</EmptyState>
+                        ) : (
+                            <div className="rounded-xl border">
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead>Name</TableHead>
+                                            <TableHead>Shares</TableHead>
+                                            <TableHead>Status</TableHead>
+                                            <TableHead className="hidden md:table-cell">Views</TableHead>
+                                            <TableHead />
                                         </TableRow>
-                                    ))}
-                                </TableBody>
-                            </Table>
-                        </div>
-                    )}
-                    <PaginationFooter page={links} />
-                </div>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {links.data.map((link) => (
+                                            <TableRow key={link.id}>
+                                                <TableCell className={cn(link.expired && 'opacity-60')}>
+                                                    <p className="font-medium">{link.name}</p>
+                                                    <p className="text-xs text-muted-foreground">
+                                                        {link.creator ?? 'Someone'} · {formatDate(link.created_at)}
+                                                    </p>
+                                                </TableCell>
+                                                <TableCell className={cn(link.expired && 'opacity-60')}>
+                                                    <Target link={link} />
+                                                </TableCell>
+                                                <TableCell>
+                                                    <div className="flex items-center gap-1.5">
+                                                        <StatusBadge link={link} />
+                                                        {link.has_password && (
+                                                            <Protection icon={LockKeyhole} label="Password">
+                                                                Opens with a password
+                                                            </Protection>
+                                                        )}
+                                                        {link.allow_download && (
+                                                            <Protection icon={Download} label="Downloads">
+                                                                Visitors can download the originals
+                                                            </Protection>
+                                                        )}
+                                                    </div>
+                                                </TableCell>
+                                                <TableCell className="hidden md:table-cell">
+                                                    <p className="tabular-nums">
+                                                        {link.view_count} {link.view_count === 1 ? 'view' : 'views'}
+                                                    </p>
+                                                    {link.last_viewed_at && (
+                                                        <p className="text-xs text-muted-foreground">
+                                                            Last viewed {formatRelative(link.last_viewed_at)}
+                                                        </p>
+                                                    )}
+                                                </TableCell>
+                                                <TableCell>
+                                                    <div className="flex items-center justify-end gap-1">
+                                                        <CopyButton value={link.url} label="Copy link" iconOnly />
+                                                        <Button variant="ghost" size="icon-sm" asChild>
+                                                            <a
+                                                                href={link.url}
+                                                                target="_blank"
+                                                                rel="noreferrer"
+                                                                aria-label="Open link"
+                                                                title="Open link"
+                                                            >
+                                                                <ExternalLink />
+                                                            </a>
+                                                        </Button>
+                                                        {canEdit && (
+                                                            <ConfirmButton
+                                                                trigger={
+                                                                    <Button variant="ghost" size="sm">
+                                                                        Revoke
+                                                                    </Button>
+                                                                }
+                                                                title={`Revoke “${link.name}”?`}
+                                                                description="People who have it will no longer be able to open it."
+                                                                action="Revoke link"
+                                                                onConfirm={() =>
+                                                                    router.delete(`/share-links/${link.id}`, {
+                                                                        preserveScroll: true,
+                                                                    })
+                                                                }
+                                                            />
+                                                        )}
+                                                    </div>
+                                                </TableCell>
+                                            </TableRow>
+                                        ))}
+                                    </TableBody>
+                                </Table>
+                            </div>
+                        )}
+                        <PaginationFooter page={links} />
+                    </TabsContent>
+                </Tabs>
             )}
         </AppLayout>
     );
@@ -223,7 +223,7 @@ function Target({ link }: { link: ShareLinkRow }) {
     );
 }
 
-function Status({ link }: { link: ShareLinkRow }) {
+function StatusBadge({ link }: { link: ShareLinkRow }) {
     if (link.expired) return <Badge variant="destructive">Expired</Badge>;
     if (!link.expires_at) return <Badge variant="success">Active</Badge>;
 

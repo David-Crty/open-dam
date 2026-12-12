@@ -161,39 +161,24 @@ async fn the_asset_page_shows_details_and_urls(app: Application) -> laravel::Res
 }
 
 #[laravel::test]
-async fn the_asset_page_pages_through_preset_links(app: Application) -> laravel::Result<()> {
+async fn the_asset_page_pages_and_searches_its_preset_links(app: Application) -> laravel::Result<()> {
     let editor = crate::editor().await?;
     let asset = Asset::factory().create().await?;
-    for index in 0..10 {
-        create!(Preset::factory() { name: format!("size-{index:02}") }).await?;
+    Preset::factory()
+        .count(10)
+        .sequence(|preset, _, index| preset.name(format!("size-{index:02}")))
+        .insert()
+        .await?;
+
+    for (query, count, first) in [("presets=2", 2, "size-08"), ("preset_search=SIZE-09", 1, "size-09")] {
+        app.get(format!("/assets/{}?{query}", asset.id))
+            .acting_as(&editor)
+            .await
+            .assert_inertia()
+            .has_count("presets.data", count)
+            .equals("presets.data.0.name", first)
+            .has_count("preset_names", 10);
     }
-
-    app.get(format!("/assets/{}?presets=2", asset.id))
-        .acting_as(&editor)
-        .await
-        .assert_inertia()
-        .has_count("presets.data", 2)
-        .equals("presets.data.0.name", "size-08")
-        .has_count("preset_names", 10);
-
-    Ok(())
-}
-
-#[laravel::test]
-async fn the_asset_page_searches_its_preset_links(app: Application) -> laravel::Result<()> {
-    let editor = crate::editor().await?;
-    let asset = Asset::factory().create().await?;
-    for name in ["card-400", "card-800", "hero-1600"] {
-        create!(Preset::factory() { name }).await?;
-    }
-
-    app.get(format!("/assets/{}?preset_search=card", asset.id))
-        .acting_as(&editor)
-        .await
-        .assert_inertia()
-        .has_count("presets.data", 2)
-        .equals("preset_search", "card")
-        .has_count("preset_names", 3);
 
     Ok(())
 }

@@ -8,7 +8,6 @@ use crate::actions;
 use crate::http::handlers::assets::{normalize_tags, upload_location};
 use crate::http::resources::{AssetResource, AssetResources};
 use crate::models::{Asset, AssetKind, Folder, Organization, Permission, User};
-use crate::support::search::contains_pattern;
 
 #[laravel::query]
 pub struct AssetFilters {
@@ -65,8 +64,8 @@ pub async fn index(
         query = query.filter(Asset::folder_id.eq(folder_id));
     }
     if let Some(search) = &filters.q {
-        let pattern = contains_pattern(search);
-        query = query.filter(Asset::title.like(&pattern) | Asset::filename.like(&pattern));
+        let search = search.trim();
+        query = query.filter(Asset::title.contains(search) | Asset::filename.contains(search));
     }
     if let Some(kind) = filters.kind {
         query = query.filter(Asset::kind.eq(kind));

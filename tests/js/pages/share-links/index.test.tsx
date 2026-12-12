@@ -20,6 +20,17 @@ describe('share links', () => {
         expect(row('Press kit').getByText('Expired')).toBeInTheDocument();
     });
 
+    it('warns when a link expires within a week', () => {
+        const soon = { ...agency, expired: false, expires_at: new Date(Date.now() + 2.5 * 86400e3).toISOString() };
+        renderPage(ShareLinksIndex, {
+            props: { ...props, links: { ...props.links, data: [soon] } },
+            shared,
+            url: '/share-links',
+        });
+
+        expect(row('For the agency').getByText('Expires in 2 days')).toBeInTheDocument();
+    });
+
     it('revokes a link after confirming', async () => {
         const { user, visit } = renderPage(ShareLinksIndex, { props, shared, url: '/share-links' });
 

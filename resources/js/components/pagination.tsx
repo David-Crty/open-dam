@@ -27,6 +27,8 @@ export default function Pagination({ links }: { links: PaginationLink[] }) {
 
 /** Which items a page shows out of how many, with the links to the other pages. */
 export function PaginationFooter({ page }: { page: Paginated<unknown> }) {
+    if (page.total === 0) return null;
+
     return (
         <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-muted-foreground tabular-nums">

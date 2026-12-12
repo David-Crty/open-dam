@@ -9,7 +9,7 @@ import { AssetGrid, AssetList, type LibraryItems, useLibraryView, ViewToggle } f
 import Filters, { type LibraryFilters } from '@/components/library/filters';
 import FolderPath from '@/components/library/folder-path';
 import MoveDialog from '@/components/library/move-dialog';
-import Pagination from '@/components/pagination';
+import { PaginationFooter } from '@/components/pagination';
 import { UploadZone } from '@/components/uploader';
 import { Button } from '@/components/ui/button';
 import { type MoveAssets, startAssetDrag } from '@/components/library/asset-drag';
@@ -140,7 +140,7 @@ export default function LibraryIndex(props: Props) {
                             <AssetGrid {...items} />
                         )}
 
-                        <Pagination links={assets.links} />
+                        <PaginationFooter page={assets} />
 
                         {selected.length > 0 && (
                             <SelectionBar

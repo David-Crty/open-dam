@@ -8,7 +8,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::http::resources::AssetResources;
 use crate::models::{Asset, AssetKind, Folder, Organization, OrganizationSettings, Permission, User, Visibility};
-use crate::support::search::contains_pattern;
 
 #[laravel::query]
 #[derive(Serialize)]
@@ -87,9 +86,10 @@ pub async fn index(user: Authenticated<User>, Query(filters): Query<LibraryFilte
         (None, false) => query.filter(Asset::folder_id.is_null()),
     };
     if let Some(search) = &filters.q {
-        let pattern = contains_pattern(search);
-        query = query
-            .filter(Asset::title.like(&pattern) | Asset::filename.like(&pattern) | Asset::public_id.like(&pattern));
+        let search = search.trim();
+        query = query.filter(
+            Asset::title.contains(search) | Asset::filename.contains(search) | Asset::public_id.contains(search),
+        );
     }
     if let Some(kind) = filters.kind {
         query = query.filter(Asset::kind.eq(kind));

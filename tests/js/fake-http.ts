@@ -62,6 +62,12 @@ export function lastRequest(request: FakeHttp): SentRequest {
  * Let the components handle every fake answer already sent, inside `act`: for a request a page
  * sends on its own (on mount, after a debounce) that the test does not otherwise wait for.
  */
+/** Waits out a debounced request (a preview, a search), then lets it answer. */
+export async function previewLoaded(): Promise<void> {
+    await act(() => new Promise((resolve) => setTimeout(resolve, 350)));
+    await settleHttp();
+}
+
 export async function settleHttp(): Promise<void> {
     await act(async () => {
         while (inFlight.size > 0) {

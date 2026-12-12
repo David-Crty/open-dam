@@ -389,15 +389,22 @@ function LinksCard({
                     />
                 </LinkGroup>
                 {presets && (presets.total > 0 || presetSearch) && (
-                    <LinkGroup title="Presets" action={<PresetPager presets={presets} />}>
-                        {(presets.total > PRESETS_PER_PAGE || presetSearch) && (
-                            <PresetSearch asset={asset} initial={presetSearch ?? ''} />
-                        )}
-                        {presets.total === 0 && (
-                            <li className="px-2 py-1.5 text-sm text-muted-foreground">
-                                No preset matches “{presetSearch}”.
-                            </li>
-                        )}
+                    <LinkGroup
+                        title="Presets"
+                        action={<PresetPager presets={presets} />}
+                        intro={
+                            <>
+                                {(presets.total > presets.per_page || presetSearch) && (
+                                    <PresetSearch asset={asset} initial={presetSearch ?? ''} />
+                                )}
+                                {presets.total === 0 && (
+                                    <p className="py-1.5 text-sm text-muted-foreground">
+                                        No preset matches “{presetSearch}”.
+                                    </p>
+                                )}
+                            </>
+                        }
+                    >
                         {presets.data.map((preset) => (
                             <LinkRow
                                 key={preset.name}
@@ -437,8 +444,6 @@ function LinksCard({
     );
 }
 
-const PRESETS_PER_PAGE = 8;
-
 /** Narrows the preset links as you type, reloading only them. */
 function PresetSearch({ asset, initial }: { asset: Asset; initial: string }) {
     const [search, setSearch] = useSearchParam(initial, (text) =>
@@ -451,15 +456,13 @@ function PresetSearch({ asset, initial }: { asset: Asset; initial: string }) {
     );
 
     return (
-        <li className="px-2 pb-1">
-            <SearchInput
-                aria-label="Search presets"
-                placeholder="Search presets"
-                className="[&_input]:h-7 [&_input]:text-xs"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-            />
-        </li>
+        <SearchInput
+            aria-label="Search presets"
+            placeholder="Search presets"
+            className="[&_input]:h-7 [&_input]:text-xs"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+        />
     );
 }
 
@@ -501,7 +504,18 @@ function shareDetail(share: Share): string {
     return notes.length > 0 ? notes.join(' · ') : 'Anyone with the link';
 }
 
-function LinkGroup({ title, action, children }: { title?: string; action?: ReactNode; children: ReactNode }) {
+function LinkGroup({
+    title,
+    action,
+    intro,
+    children,
+}: {
+    title?: string;
+    action?: ReactNode;
+    /** What comes between the title and the links, such as a search field. */
+    intro?: ReactNode;
+    children: ReactNode;
+}) {
     return (
         <section className="flex flex-col gap-1">
             {title && (
@@ -510,6 +524,7 @@ function LinkGroup({ title, action, children }: { title?: string; action?: React
                     {action}
                 </div>
             )}
+            {intro}
             <ul className="-mx-2 flex flex-col">{children}</ul>
         </section>
     );

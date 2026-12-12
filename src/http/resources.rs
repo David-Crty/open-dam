@@ -1,4 +1,5 @@
-//! The JSON shapes the pages and the API send for assets, with their delivery URLs, and for presets.
+//! The JSON shapes the pages and the API send for assets, with their delivery URLs, for presets,
+//! and for share links.
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -6,7 +7,7 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 
 use crate::actions::derivatives::THUMBNAIL;
-use crate::models::{Asset, AssetKind, Folder, OrganizationSettings, Preset, Visibility};
+use crate::models::{Asset, AssetKind, Folder, OrganizationSettings, Preset, ShareLink, Visibility};
 use crate::support::delivery;
 use crate::support::transformations::{Step, Transformation};
 
@@ -164,5 +165,70 @@ impl PresetResource {
             .unwrap_or_default();
 
         Self { preset, steps }
+    }
+}
+
+/// A share link as its page lists it: what it opens, with a thumbnail, and how it's doing.
+#[derive(Debug, Serialize)]
+pub struct ShareLinkResource {
+    pub id: u64,
+    pub name: String,
+    pub url: String,
+    /// The asset's title or the folder's name.
+    pub target: Option<String>,
+    pub target_type: &'static str,
+    pub asset_id: Option<u64>,
+    pub folder_id: Option<u64>,
+    pub target_thumbnail: Option<String>,
+    pub creator: Option<String>,
+    pub has_password: bool,
+    pub allow_download: bool,
+    pub expires_at: Option<Timestamp>,
+    pub expired: bool,
+    pub view_count: u64,
+    pub last_viewed_at: Option<Timestamp>,
+    pub created_at: Timestamp,
+}
+
+impl ShareLinkResource {
+    /// The thumbnails of the assets `links` open, by asset id, looked up together. The links must
+    /// be loaded with their asset.
+    pub async fn thumbnails(links: &[ShareLink]) -> laravel::Result<HashMap<u64, String>> {
+        let assets: Vec<Asset> = links.iter().filter_map(|link| link.asset.as_ref().cloned()).collect();
+        let resources = AssetResources::of(&assets).await?;
+
+        Ok(assets
+            .into_iter()
+            .filter_map(|asset| {
+                let id = asset.id;
+                resources.make(asset).urls.thumbnail.map(|thumbnail| (id, thumbnail))
+            })
+            .collect())
+    }
+
+    /// The resource for a link loaded with its asset, folder, and creator.
+    pub fn new(link: ShareLink, thumbnails: &HashMap<u64, String>) -> Self {
+        Self {
+            url: link.url(),
+            expired: link.is_expired(),
+            has_password: link.has_password(),
+            target: link
+                .asset
+                .as_ref()
+                .map(|asset| asset.title.clone())
+                .or_else(|| link.folder.as_ref().map(|folder| folder.name.clone())),
+            target_type: if link.asset_id.is_some() { "asset" } else { "folder" },
+            target_thumbnail: link.asset_id.and_then(|id| thumbnails.get(&id).cloned()),
+            creator: link.creator.as_ref().map(|user| user.name.clone()),
+            id: link.id,
+            name: link.name,
+            asset_id: link.asset_id,
+            folder_id: link.folder_id,
+            allow_download: link.allow_download,
+            expires_at: link.expires_at,
+            view_count: link.view_count,
+            last_viewed_at: link.last_viewed_at,
+            created_at: link.created_at,
+        }
     }
 }

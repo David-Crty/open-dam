@@ -79,7 +79,7 @@ export default function TrashIndex({ assets, retention_days }: Props) {
                     ))}
                 </ul>
             )}
-            {assets.total > 0 && <PaginationFooter page={assets} />}
+            <PaginationFooter page={assets} />
         </AppLayout>
     );
 }

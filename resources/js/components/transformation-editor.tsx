@@ -1,6 +1,7 @@
 import { ChevronRight, Plus, X } from 'lucide-react';
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 
+import { Code } from '@/components/code';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -57,12 +58,9 @@ export default function TransformationEditor({ value, onChange, presets, error }
     const [text, setText] = useState('');
     const [textError, setTextError] = useState<string | null>(null);
     const synced = useRef('');
-    const latestOnChange = useRef(onChange);
     const remembered = useRef<{ preset: Step[] | null; custom: Step[] | null }>({ preset: null, custom: null });
-
-    useEffect(() => {
-        latestOnChange.current = onChange;
-    }, [onChange]);
+    const textId = useId();
+    const applyParsed = useEffectEvent((steps: Step[]) => onChange(steps));
 
     function switchMode(next: string) {
         if (next === 'text') {
@@ -89,7 +87,7 @@ export default function TransformationEditor({ value, onChange, presets, error }
                     if (!current) return;
                     synced.current = text;
                     setTextError(null);
-                    latestOnChange.current(steps);
+                    applyParsed(steps);
                 })
                 .catch((failure: Error) => current && setTextError(failure.message));
         }, 400);
@@ -163,9 +161,9 @@ export default function TransformationEditor({ value, onChange, presets, error }
             </TabsContent>
 
             <TabsContent value="text" className="flex flex-col gap-2">
-                <Label htmlFor="transformation-text">Transformation</Label>
+                <Label htmlFor={textId}>Transformation</Label>
                 <Input
-                    id="transformation-text"
+                    id={textId}
                     className="font-mono"
                     placeholder="t_thumbnail/c_fill,g_north,w_400,h_300/e_grayscale"
                     value={text}
@@ -174,7 +172,7 @@ export default function TransformationEditor({ value, onChange, presets, error }
                 />
                 <InputError message={textError ?? undefined} />
                 <p className="text-xs text-muted-foreground">
-                    Separate steps with <code>/</code> and parameters with <code>,</code>. Use <code>t_name</code> for a
+                    Separate steps with <Code>/</Code> and parameters with <Code>,</Code>. Use <Code>t_name</Code> for a
                     preset, anywhere in the chain.
                 </p>
             </TabsContent>
@@ -538,7 +536,7 @@ function AdjustmentField({
                 />
             </div>
             <Slider
-                aria-label={`${label} slider`}
+                aria-label={label}
                 min={Math.min(0, min)}
                 max={max}
                 className={cn((value === undefined || min < 0) && '**:data-[slot=slider-range]:hidden')}

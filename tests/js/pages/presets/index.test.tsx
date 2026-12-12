@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 
-import { fakeHttp, lastRequest, settleHttp } from '@tests/fake-http';
+import { fakeHttp, lastRequest, previewLoaded } from '@tests/fake-http';
 import { props, shared } from '@tests/fixtures/Presets/Index/default';
 import { lastVisit, renderPage } from '@tests/render-page';
 import PresetsIndex from '@/pages/Presets/Index';
@@ -10,8 +10,7 @@ const thumbnail = props.presets.data.find((preset) => preset.name === 'thumbnail
 async function render() {
     const request = fakeHttp(() => ({ body: { url: 'http://localhost/media/t_thumbnail/sample.jpg' } }));
     const rendered = renderPage(PresetsIndex, { props, shared, url: '/presets' });
-    await new Promise((resolve) => setTimeout(resolve, 350));
-    await settleHttp();
+    await previewLoaded();
     return { request, ...rendered };
 }
 
@@ -33,8 +32,7 @@ describe('presets', () => {
 
         await user.click(screen.getByRole('combobox', { name: 'Preview on' }));
         await user.click(screen.getByRole('option', { name: other.title }));
-        await new Promise((resolve) => setTimeout(resolve, 350));
-        await settleHttp();
+        await previewLoaded();
         expect(lastRequest(request).url).toBe(`/assets/${other.id}/urls`);
 
         await user.click(screen.getByRole('button', { name: 'Edit t_thumbnail' }));
@@ -55,8 +53,8 @@ describe('presets', () => {
         expect(visit).toHaveBeenCalledTimes(1);
     });
 
-    it('says when no preset matches the search', () => {
-        renderPage(PresetsIndex, {
+    it('says when no preset matches the search, and clears it', async () => {
+        const { user, visit } = renderPage(PresetsIndex, {
             props: { ...props, presets: { ...props.presets, data: [], total: 0 }, filters: { q: 'nothing' } },
             shared,
             url: '/presets?q=nothing',
@@ -64,6 +62,11 @@ describe('presets', () => {
 
         expect(screen.getByText('No preset matches “nothing”.')).toBeInTheDocument();
         expect(screen.getByLabelText('Search presets')).toHaveValue('nothing');
+        await previewLoaded();
+        expect(visit).not.toHaveBeenCalled();
+
+        await user.clear(screen.getByLabelText('Search presets'));
+        await waitFor(() => expect(lastVisit(visit)).toEqual({ url: '/presets', method: 'get', data: {} }));
     });
 
     it('creates a preset', async () => {

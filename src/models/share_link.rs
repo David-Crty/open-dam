@@ -1,3 +1,4 @@
+use laravel::db::Condition;
 use laravel::hash::PasswordHash;
 use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
@@ -37,6 +38,15 @@ pub struct ShareLink {
 impl ShareLink {
     pub fn generate_token() -> String {
         laravel::str::random(32)
+    }
+
+    /// Links that still open: no expiry, or one still ahead.
+    pub fn active() -> Condition {
+        ShareLink::expires_at.is_null() | ShareLink::expires_at.gt(laravel::now().timestamp())
+    }
+
+    pub fn expired() -> Condition {
+        ShareLink::expires_at.le(laravel::now().timestamp())
     }
 
     pub fn is_expired(&self) -> bool {
