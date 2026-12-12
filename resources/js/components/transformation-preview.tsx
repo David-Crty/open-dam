@@ -33,7 +33,7 @@ export default function TransformationPreview({
                     {error}
                 </p>
             ) : result ? (
-                <Image src={result.url} alt="Transformation preview" busy={loading} showSize={!compact} />
+                <Image src={result.url} alt="Transformation preview" busy={loading} />
             ) : (
                 loading && <Loader2 className="size-6 animate-spin text-muted-foreground" />
             )}
@@ -45,7 +45,7 @@ export default function TransformationPreview({
             {original ? (
                 <div className="grid gap-3 sm:grid-cols-2">
                     <Pane label="Original" compact={compact}>
-                        <Image src={original} alt="Original" showSize={!compact} />
+                        <Image src={original} alt="Original" />
                     </Pane>
                     {transformed}
                 </div>
@@ -91,7 +91,7 @@ function Pane({ label, compact, children }: { label?: string; compact: boolean; 
  * An image filling its pane, labelled with its pixel size. A new source loads behind the current
  * image, which stays under a spinner until the new one replaces it.
  */
-function Image({ src, alt, busy = false, showSize }: { src: string; alt: string; busy?: boolean; showSize: boolean }) {
+function Image({ src, alt, busy = false }: { src: string; alt: string; busy?: boolean }) {
     const [shown, setShown] = useState(src);
     const [loaded, setLoaded] = useState<{ src: string; size: string | null } | null>(null);
     const waiting = busy || shown !== src || loaded?.src !== shown;
@@ -110,7 +110,7 @@ function Image({ src, alt, busy = false, showSize }: { src: string; alt: string;
             {shown !== src && (
                 <img src={src} alt="" hidden onLoad={() => setShown(src)} onError={() => setShown(src)} />
             )}
-            {showSize && loaded?.size && (
+            {loaded?.size && (
                 <span className="absolute right-2 bottom-2 rounded-md bg-background/80 px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground backdrop-blur">
                     {loaded.size}
                 </span>

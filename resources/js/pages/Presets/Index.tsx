@@ -1,30 +1,39 @@
 import { router, useForm, usePage } from '@inertiajs/react';
-import { Pencil, Plus, SlidersHorizontal, Trash2 } from 'lucide-react';
+import { MoreVertical, Pencil, Plus, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 
+import AssetThumbnail from '@/components/asset-thumbnail';
 import { Code } from '@/components/code';
-import EmptyState from '@/components/empty-state';
-import PageHeader from '@/components/page-header';
 import ConfirmButton from '@/components/confirm-button';
+import EmptyState from '@/components/empty-state';
 import InputError from '@/components/input-error';
+import PageHeader from '@/components/page-header';
 import TransformationEditor from '@/components/transformation-editor';
 import TransformationPreview from '@/components/transformation-preview';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import {
     Dialog,
+    DialogClose,
     DialogContent,
     DialogDescription,
     DialogFooter,
     DialogHeader,
     DialogTitle,
-    DialogTrigger,
 } from '@/components/ui/dialog';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useTransformationUrl } from '@/hooks/use-transformation-url';
 import AppLayout from '@/layouts/app-layout';
 import { type Step, toTransformationString } from '@/lib/transformations';
+import { cn } from '@/lib/utils';
 import type { Asset, Preset, SharedProps } from '@/types';
 
 type EditablePreset = Preset & { steps: Step[] };
@@ -36,7 +45,8 @@ export interface Props {
 
 export default function PresetsIndex({ presets, samples }: Props) {
     const canEdit = usePage<SharedProps>().props.auth?.can.manage_presets ?? false;
-    const sample = samples[0];
+    const [sample, setSample] = useState(samples[0]);
+    const [editing, setEditing] = useState<EditablePreset | 'new' | null>(null);
 
     return (
         <AppLayout title="Presets">
@@ -49,16 +59,16 @@ export default function PresetsIndex({ presets, samples }: Props) {
                     </>
                 }
                 actions={
-                    canEdit && (
-                        <PresetDialog
-                            sample={sample}
-                            trigger={
-                                <Button>
-                                    <Plus /> New preset
-                                </Button>
-                            }
-                        />
-                    )
+                    <>
+                        {sample && samples.length > 1 && presets.length > 0 && (
+                            <SampleSelect samples={samples} value={sample} onChange={setSample} />
+                        )}
+                        {canEdit && (
+                            <Button onClick={() => setEditing('new')}>
+                                <Plus /> New preset
+                            </Button>
+                        )}
+                    </>
                 }
             />
 
@@ -69,44 +79,89 @@ export default function PresetsIndex({ presets, samples }: Props) {
             ) : (
                 <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                     {presets.map((preset) => (
-                        <Card key={preset.id}>
-                            <CardHeader>
-                                <CardTitle className="font-mono text-base">t_{preset.name}</CardTitle>
-                                <CardDescription>{preset.description ?? 'No description'}</CardDescription>
-                            </CardHeader>
-                            <CardContent className="flex flex-col gap-3">
-                                {sample && <PresetPreview sample={sample} transformation={`t_${preset.name}`} />}
-                                <Code className="truncate px-2 py-1">{preset.transformation}</Code>
-                                {canEdit && (
-                                    <div className="flex gap-2">
-                                        <PresetDialog
-                                            preset={preset}
-                                            sample={sample}
-                                            trigger={
-                                                <Button variant="outline" size="sm">
-                                                    <Pencil /> Edit
-                                                </Button>
-                                            }
-                                        />
-                                        <ConfirmButton
-                                            trigger={
-                                                <Button variant="ghost" size="sm">
-                                                    <Trash2 /> Delete
-                                                </Button>
-                                            }
-                                            title={`Delete t_${preset.name}?`}
-                                            description="URLs that use this preset will stop working."
-                                            action="Delete preset"
-                                            onConfirm={() => router.delete(`/presets/${preset.id}`)}
-                                        />
-                                    </div>
-                                )}
-                            </CardContent>
-                        </Card>
+                        <PresetCard
+                            key={preset.id}
+                            preset={preset}
+                            sample={sample}
+                            onEdit={canEdit ? () => setEditing(preset) : undefined}
+                        />
                     ))}
                 </div>
             )}
+
+            {editing && (
+                <PresetDialog
+                    key={editing === 'new' ? 'new' : editing.id}
+                    preset={editing === 'new' ? undefined : editing}
+                    samples={samples}
+                    sample={sample}
+                    onSampleChange={setSample}
+                    onClose={() => setEditing(null)}
+                />
+            )}
         </AppLayout>
+    );
+}
+
+function PresetCard({ preset, sample, onEdit }: { preset: EditablePreset; sample?: Asset; onEdit?: () => void }) {
+    const [deleting, setDeleting] = useState(false);
+    const preview = sample && <PresetPreview sample={sample} transformation={`t_${preset.name}`} />;
+
+    return (
+        <Card className="gap-3 p-4">
+            <div className="flex items-start gap-2">
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <h2 className="truncate font-mono text-sm font-medium">t_{preset.name}</h2>
+                    <p className="truncate text-xs text-muted-foreground">{preset.description || 'No description'}</p>
+                </div>
+                {onEdit && (
+                    <>
+                        <DropdownMenu modal={false}>
+                            <DropdownMenuTrigger asChild>
+                                <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label={`More actions for t_${preset.name}`}
+                                    className="-mt-1 -mr-1 shrink-0 text-muted-foreground"
+                                >
+                                    <MoreVertical />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                                <DropdownMenuItem onSelect={onEdit}>
+                                    <Pencil /> Edit
+                                </DropdownMenuItem>
+                                <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(true)}>
+                                    <Trash2 /> Delete
+                                </DropdownMenuItem>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                        <ConfirmButton
+                            open={deleting}
+                            onOpenChange={setDeleting}
+                            title={`Delete t_${preset.name}?`}
+                            description="URLs that use this preset will stop working."
+                            action="Delete preset"
+                            onConfirm={() => router.delete(`/presets/${preset.id}`)}
+                        />
+                    </>
+                )}
+            </div>
+            {preview &&
+                (onEdit ? (
+                    <button
+                        type="button"
+                        aria-label={`Edit t_${preset.name}`}
+                        onClick={onEdit}
+                        className="rounded-lg text-left outline-none transition-shadow hover:shadow-lift focus-visible:ring-3 focus-visible:ring-ring/50"
+                    >
+                        {preview}
+                    </button>
+                ) : (
+                    preview
+                ))}
+            <Code className="truncate font-mono text-muted-foreground">{preset.transformation}</Code>
+        </Card>
     );
 }
 
@@ -116,16 +171,84 @@ function PresetPreview({ sample, transformation }: { sample: Asset; transformati
     return <TransformationPreview {...preview} compact />;
 }
 
+function SampleSelect({
+    samples,
+    value,
+    onChange,
+}: {
+    samples: Asset[];
+    value: Asset;
+    onChange: (sample: Asset) => void;
+}) {
+    return (
+        <Select
+            value={value.id.toString()}
+            onValueChange={(id) => onChange(samples.find((sample) => sample.id.toString() === id)!)}
+        >
+            <SelectTrigger aria-label="Preview on" className="w-56">
+                <span className="text-muted-foreground">Preview on</span>
+                <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+                {samples.map((sample) => (
+                    <SelectItem key={sample.id} value={sample.id.toString()}>
+                        <span aria-hidden className="size-5 shrink-0 overflow-hidden rounded-sm">
+                            <AssetThumbnail asset={sample} />
+                        </span>
+                        <span className="truncate">{sample.title}</span>
+                    </SelectItem>
+                ))}
+            </SelectContent>
+        </Select>
+    );
+}
+
+function SampleStrip({
+    samples,
+    value,
+    onChange,
+}: {
+    samples: Asset[];
+    value: Asset;
+    onChange: (sample: Asset) => void;
+}) {
+    return (
+        <div role="group" aria-label="Preview on" className="flex flex-wrap gap-1.5">
+            {samples.map((sample) => (
+                <button
+                    key={sample.id}
+                    type="button"
+                    title={sample.title}
+                    aria-label={`Preview on ${sample.title}`}
+                    aria-pressed={sample.id === value.id}
+                    onClick={() => onChange(sample)}
+                    className={cn(
+                        'size-10 overflow-hidden rounded-md border outline-none transition-shadow focus-visible:ring-3 focus-visible:ring-ring/50',
+                        sample.id === value.id
+                            ? 'border-primary ring-2 ring-primary/40'
+                            : 'opacity-70 hover:opacity-100',
+                    )}
+                >
+                    <AssetThumbnail asset={sample} />
+                </button>
+            ))}
+        </div>
+    );
+}
+
 function PresetDialog({
     preset,
+    samples,
     sample,
-    trigger,
+    onSampleChange,
+    onClose,
 }: {
     preset?: EditablePreset;
+    samples: Asset[];
     sample?: Asset;
-    trigger: React.ReactNode;
+    onSampleChange: (sample: Asset) => void;
+    onClose: () => void;
 }) {
-    const [open, setOpen] = useState(false);
     const initialSteps: Step[] = preset?.steps ?? [{ crop: 'fill', width: 400, height: 400 }];
     const [steps, setSteps] = useState<Step[]>(initialSteps);
     const form = useForm({
@@ -141,54 +264,89 @@ function PresetDialog({
 
     function submit(event: FormEvent) {
         event.preventDefault();
-        const options = { onSuccess: () => setOpen(false) };
-        if (preset) form.put(`/presets/${preset.id}`, options);
-        else form.post('/presets', { onSuccess: () => (setOpen(false), form.reset(), setSteps(initialSteps)) });
+        if (preset) form.put(`/presets/${preset.id}`, { onSuccess: onClose });
+        else form.post('/presets', { onSuccess: onClose });
     }
 
     return (
-        <Dialog open={open} onOpenChange={setOpen}>
-            <DialogTrigger asChild>{trigger}</DialogTrigger>
-            <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
-                <form onSubmit={submit} className="flex flex-col gap-4">
+        <Dialog open onOpenChange={(open) => !open && onClose()}>
+            <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-5xl">
+                <form onSubmit={submit} className="flex flex-col gap-5">
                     <DialogHeader>
-                        <DialogTitle>{preset ? 'Edit preset' : 'New preset'}</DialogTitle>
+                        <DialogTitle>{preset ? `Edit t_${preset.name}` : 'New preset'}</DialogTitle>
                         <DialogDescription>
                             A preset names a transformation, so URLs stay short and keep working without a signature.
                         </DialogDescription>
                     </DialogHeader>
-                    <div className="grid gap-4 sm:grid-cols-2">
-                        <div className="flex flex-col gap-2">
-                            <Label htmlFor="preset-name">Name</Label>
-                            <Input
-                                id="preset-name"
-                                placeholder="card_thumbnail"
-                                value={form.data.name}
-                                onChange={(e) => form.setData('name', e.target.value.toLowerCase())}
+                    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+                        <div className="flex min-w-0 flex-col gap-5">
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                <div className="flex flex-col gap-2">
+                                    <Label htmlFor="preset-name">Name</Label>
+                                    <div className="relative">
+                                        <span className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center font-mono text-sm text-muted-foreground">
+                                            t_
+                                        </span>
+                                        <Input
+                                            id="preset-name"
+                                            className="pl-7 font-mono"
+                                            placeholder="card_thumbnail"
+                                            value={form.data.name}
+                                            aria-invalid={form.errors.name !== undefined}
+                                            onChange={(e) => form.setData('name', e.target.value.toLowerCase())}
+                                        />
+                                    </div>
+                                    <InputError message={form.errors.name} />
+                                </div>
+                                <div className="flex flex-col gap-2">
+                                    <Label htmlFor="preset-description">Description</Label>
+                                    <Input
+                                        id="preset-description"
+                                        placeholder="Optional"
+                                        value={form.data.description}
+                                        onChange={(e) => form.setData('description', e.target.value)}
+                                    />
+                                </div>
+                            </div>
+                            <TransformationEditor
+                                value={steps}
+                                onChange={changeSteps}
+                                error={form.errors.transformation}
                             />
-                            <InputError message={form.errors.name} />
                         </div>
-                        <div className="flex flex-col gap-2">
-                            <Label htmlFor="preset-description">Description</Label>
-                            <Input
-                                id="preset-description"
-                                value={form.data.description}
-                                onChange={(e) => form.setData('description', e.target.value)}
-                            />
-                        </div>
-                    </div>
-                    <div className="grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-                        <TransformationEditor value={steps} onChange={changeSteps} error={form.errors.transformation} />
-                        <div className="flex flex-col gap-2 lg:sticky lg:top-0 lg:self-start">
-                            <Code className="truncate px-2 py-1">
-                                {form.data.transformation || 'No parameters yet'}
-                            </Code>
-                            {sample && form.data.transformation && (
-                                <PresetPreview sample={sample} transformation={form.data.transformation} />
+                        <div className="flex min-w-0 flex-col gap-3 lg:sticky lg:top-0">
+                            {sample ? (
+                                <>
+                                    {form.data.transformation ? (
+                                        <PresetPreview sample={sample} transformation={form.data.transformation} />
+                                    ) : (
+                                        <EmptyState className="aspect-video p-6">No parameters yet</EmptyState>
+                                    )}
+                                    <Code className="truncate font-mono">
+                                        {form.data.transformation || 'No parameters yet'}
+                                    </Code>
+                                    <p className="truncate font-mono text-xs text-muted-foreground">
+                                        /media/
+                                        <span className="text-foreground">t_{form.data.name || 'name'}</span>/
+                                        {sample.public_id}.{sample.extension}
+                                    </p>
+                                    {samples.length > 1 && (
+                                        <SampleStrip samples={samples} value={sample} onChange={onSampleChange} />
+                                    )}
+                                </>
+                            ) : (
+                                <EmptyState className="aspect-video p-6">
+                                    Upload an image to the library to preview presets.
+                                </EmptyState>
                             )}
                         </div>
                     </div>
                     <DialogFooter>
+                        <DialogClose asChild>
+                            <Button type="button" variant="outline">
+                                Cancel
+                            </Button>
+                        </DialogClose>
                         <Button type="submit" disabled={form.processing}>
                             {preset ? 'Save preset' : 'Create preset'}
                         </Button>

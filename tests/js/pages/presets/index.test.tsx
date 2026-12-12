@@ -26,6 +26,25 @@ describe('presets', () => {
         expect(lastRequest(request).url).toBe(`/assets/${props.samples[0]!.id}/urls`);
     });
 
+    it('previews presets on the sample image of choice, and opens one from its preview', async () => {
+        const { user, request } = await render();
+        const other = props.samples[1]!;
+
+        await user.click(screen.getByRole('combobox', { name: 'Preview on' }));
+        await user.click(screen.getByRole('option', { name: other.title }));
+        await new Promise((resolve) => setTimeout(resolve, 350));
+        await settleHttp();
+        expect(lastRequest(request).url).toBe(`/assets/${other.id}/urls`);
+
+        await user.click(screen.getByRole('button', { name: 'Edit t_thumbnail' }));
+        const dialog = within(screen.getByRole('dialog'));
+        expect(dialog.getByText(`${other.public_id}.${other.extension}`, { exact: false })).toBeInTheDocument();
+        expect(dialog.getByRole('button', { name: `Preview on ${other.title}` })).toHaveAttribute(
+            'aria-pressed',
+            'true',
+        );
+    });
+
     it('creates a preset', async () => {
         const { user, visit } = await render();
 
@@ -49,9 +68,8 @@ describe('presets', () => {
 
     it('edits and deletes a preset', async () => {
         const { user, visit } = await render();
-        const card = () => within(screen.getByText('t_thumbnail').closest('[data-slot="card"]') as HTMLElement);
-
-        await user.click(card().getByRole('button', { name: 'Edit' }));
+        await user.click(screen.getByRole('button', { name: 'More actions for t_thumbnail' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Edit' }));
         const dialog = within(screen.getByRole('dialog'));
         expect(dialog.getByLabelText('Width (px)')).toHaveValue('300');
         await user.click(dialog.getByRole('button', { name: 'Save preset' }));
@@ -62,7 +80,8 @@ describe('presets', () => {
         });
 
         await user.keyboard('{Escape}');
-        await user.click(card().getByRole('button', { name: 'Delete' }));
+        await user.click(screen.getByRole('button', { name: 'More actions for t_thumbnail' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Delete' }));
         await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete preset' }));
         expect(lastVisit(visit)).toEqual({ url: `/presets/${thumbnail.id}`, method: 'delete', data: {} });
     });

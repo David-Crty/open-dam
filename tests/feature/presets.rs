@@ -100,7 +100,7 @@ async fn the_presets_page_lists_presets_and_sample_images(app: Application) -> l
         transformation: "c_fill,w_1600,h_600"
     })
     .await?;
-    app::models::Asset::factory().create().await?;
+    app::models::Asset::factory().count(2).create().await?;
 
     let response = app.get("/presets").acting_as(&editor).await;
 
@@ -108,7 +108,7 @@ async fn the_presets_page_lists_presets_and_sample_images(app: Application) -> l
         .assert_inertia()
         .component("Presets/Index")
         .has_count("presets", 2)
-        .has_count("samples", 1);
+        .has_count("samples", 2);
     crate::export_page_fixture(&response, "default");
 
     Ok(())
