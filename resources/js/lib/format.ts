@@ -20,6 +20,24 @@ export function formatDateTime(value: string | null | undefined): string {
     return new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
+const RELATIVE_UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
+    ['year', 365 * 24 * 3600],
+    ['month', 30 * 24 * 3600],
+    ['week', 7 * 24 * 3600],
+    ['day', 24 * 3600],
+    ['hour', 3600],
+    ['minute', 60],
+];
+
+/** How far a moment is from now, such as `2 days ago` or `in 3 hours`. */
+export function formatRelative(value: string, now: number = Date.now()): string {
+    const seconds = (new Date(value).getTime() - now) / 1000;
+    const format = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+    const [unit, size] = RELATIVE_UNITS.find(([, size]) => Math.abs(seconds) >= size) ?? ['second', 1];
+
+    return Math.abs(seconds) < 60 ? format.format(0, 'second') : format.format(Math.trunc(seconds / size), unit);
+}
+
 export function roleLabel(role: string): string {
     return role.charAt(0).toUpperCase() + role.slice(1);
 }

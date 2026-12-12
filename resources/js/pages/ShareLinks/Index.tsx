@@ -1,15 +1,18 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { Lock, Share2 } from 'lucide-react';
+import { Download, ExternalLink, Folder, ImageIcon, LockKeyhole, Share2 } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 
-import EmptyState from '@/components/empty-state';
-import PageHeader from '@/components/page-header';
 import ConfirmButton from '@/components/confirm-button';
 import CopyButton from '@/components/copy-button';
+import EmptyState from '@/components/empty-state';
+import PageHeader from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import AppLayout from '@/layouts/app-layout';
-import { formatDate } from '@/lib/format';
+import { formatDate, formatRelative } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import type { SharedProps } from '@/types';
 
 interface ShareLinkRow {
@@ -20,6 +23,7 @@ interface ShareLinkRow {
     target_type: 'asset' | 'folder';
     asset_id: number | null;
     folder_id: number | null;
+    target_thumbnail: string | null;
     creator: string | null;
     has_password: boolean;
     allow_download: boolean;
@@ -34,6 +38,8 @@ export interface Props {
     links: ShareLinkRow[];
 }
 
+const EXPIRING_SOON = 7 * 24 * 3600 * 1000;
+
 export default function ShareLinksIndex({ links }: Props) {
     const canEdit = usePage<SharedProps>().props.auth?.can.share_assets ?? false;
 
@@ -44,7 +50,18 @@ export default function ShareLinksIndex({ links }: Props) {
                 description="Public links to assets and folders. Create them from an asset page or a folder's menu."
             />
             {links.length === 0 ? (
-                <EmptyState icon={Share2} title="Nothing is shared yet" />
+                <EmptyState
+                    icon={Share2}
+                    title="Nothing is shared yet"
+                    action={
+                        <Button variant="outline" size="sm" asChild>
+                            <Link href="/library">Go to the library</Link>
+                        </Button>
+                    }
+                >
+                    Share an asset from its page, or a folder from its menu. Its link shows up here, with how often it's
+                    opened.
+                </EmptyState>
             ) : (
                 <div className="rounded-xl border">
                     <Table>
@@ -52,52 +69,62 @@ export default function ShareLinksIndex({ links }: Props) {
                             <TableRow>
                                 <TableHead>Name</TableHead>
                                 <TableHead>Shares</TableHead>
-                                <TableHead>Access</TableHead>
-                                <TableHead className="text-right">Views</TableHead>
+                                <TableHead>Status</TableHead>
+                                <TableHead className="hidden md:table-cell">Views</TableHead>
                                 <TableHead />
                             </TableRow>
                         </TableHeader>
                         <TableBody>
                             {links.map((link) => (
-                                <TableRow key={link.id} className={link.expired ? 'opacity-60' : undefined}>
-                                    <TableCell>
+                                <TableRow key={link.id}>
+                                    <TableCell className={cn(link.expired && 'opacity-60')}>
                                         <p className="font-medium">{link.name}</p>
                                         <p className="text-xs text-muted-foreground">
                                             {link.creator ?? 'Someone'} · {formatDate(link.created_at)}
                                         </p>
                                     </TableCell>
-                                    <TableCell>
-                                        <Link
-                                            className="hover:underline"
-                                            href={
-                                                link.asset_id
-                                                    ? `/assets/${link.asset_id}`
-                                                    : `/library?folder=${link.folder_id}`
-                                            }
-                                        >
-                                            {link.target_type === 'folder' ? 'Folder: ' : ''}
-                                            {link.target ?? '—'}
-                                        </Link>
+                                    <TableCell className={cn(link.expired && 'opacity-60')}>
+                                        <Target link={link} />
                                     </TableCell>
                                     <TableCell>
-                                        <div className="flex flex-wrap gap-1">
+                                        <div className="flex items-center gap-1.5">
+                                            <Status link={link} />
                                             {link.has_password && (
-                                                <Badge variant="secondary">
-                                                    <Lock /> Password
-                                                </Badge>
+                                                <Protection icon={LockKeyhole} label="Password">
+                                                    Opens with a password
+                                                </Protection>
                                             )}
-                                            {link.expires_at && (
-                                                <Badge variant={link.expired ? 'destructive' : 'outline'}>
-                                                    {link.expired ? 'Expired' : `Until ${formatDate(link.expires_at)}`}
-                                                </Badge>
+                                            {link.allow_download && (
+                                                <Protection icon={Download} label="Downloads">
+                                                    Visitors can download the originals
+                                                </Protection>
                                             )}
-                                            {link.allow_download && <Badge variant="outline">Downloads</Badge>}
                                         </div>
                                     </TableCell>
-                                    <TableCell className="text-right tabular-nums">{link.view_count}</TableCell>
+                                    <TableCell className="hidden md:table-cell">
+                                        <p className="tabular-nums">
+                                            {link.view_count} {link.view_count === 1 ? 'view' : 'views'}
+                                        </p>
+                                        {link.last_viewed_at && (
+                                            <p className="text-xs text-muted-foreground">
+                                                Last viewed {formatRelative(link.last_viewed_at)}
+                                            </p>
+                                        )}
+                                    </TableCell>
                                     <TableCell>
-                                        <div className="flex justify-end gap-2">
-                                            <CopyButton value={link.url} label="Copy link" />
+                                        <div className="flex items-center justify-end gap-1">
+                                            <CopyButton value={link.url} label="Copy link" iconOnly />
+                                            <Button variant="ghost" size="icon-sm" asChild>
+                                                <a
+                                                    href={link.url}
+                                                    target="_blank"
+                                                    rel="noreferrer"
+                                                    aria-label="Open link"
+                                                    title="Open link"
+                                                >
+                                                    <ExternalLink />
+                                                </a>
+                                            </Button>
                                             {canEdit && (
                                                 <ConfirmButton
                                                     trigger={
@@ -105,7 +132,7 @@ export default function ShareLinksIndex({ links }: Props) {
                                                             Revoke
                                                         </Button>
                                                     }
-                                                    title="Revoke this link?"
+                                                    title={`Revoke “${link.name}”?`}
                                                     description="People who have it will no longer be able to open it."
                                                     action="Revoke link"
                                                     onConfirm={() =>
@@ -124,5 +151,66 @@ export default function ShareLinksIndex({ links }: Props) {
                 </div>
             )}
         </AppLayout>
+    );
+}
+
+/** The asset or folder a link opens, with its thumbnail and a way to it in the library. */
+function Target({ link }: { link: ShareLinkRow }) {
+    const folder = link.target_type === 'folder';
+
+    return (
+        <div className="flex min-w-0 items-center gap-3">
+            <span className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-muted text-muted-foreground">
+                {link.target_thumbnail ? (
+                    <img src={link.target_thumbnail} alt="" className="size-full object-cover" />
+                ) : folder ? (
+                    <Folder className="size-4" />
+                ) : (
+                    <ImageIcon className="size-4" />
+                )}
+            </span>
+            <div className="flex min-w-0 flex-col">
+                {link.target ? (
+                    <Link
+                        className="truncate hover:underline"
+                        href={folder ? `/library?folder=${link.folder_id}` : `/assets/${link.asset_id}`}
+                    >
+                        {link.target}
+                    </Link>
+                ) : (
+                    <span className="text-muted-foreground">Deleted</span>
+                )}
+                <span className="text-xs text-muted-foreground">{folder ? 'Folder' : 'Asset'}</span>
+            </div>
+        </div>
+    );
+}
+
+function Status({ link }: { link: ShareLinkRow }) {
+    if (link.expired) return <Badge variant="destructive">Expired</Badge>;
+    if (!link.expires_at) return <Badge variant="success">Active</Badge>;
+
+    const soon = Date.parse(link.expires_at) - Date.now() < EXPIRING_SOON;
+    return (
+        <Badge variant={soon ? 'warning' : 'success'} title={formatDate(link.expires_at)}>
+            Expires {formatRelative(link.expires_at)}
+        </Badge>
+    );
+}
+
+function Protection({ icon: Icon, label, children }: { icon: LucideIcon; label: string; children: string }) {
+    return (
+        <Tooltip>
+            <TooltipTrigger asChild>
+                <span
+                    tabIndex={0}
+                    className="flex size-6 items-center justify-center rounded-md border text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                >
+                    <Icon className="size-3.5" />
+                    <span className="sr-only">{label}</span>
+                </span>
+            </TooltipTrigger>
+            <TooltipContent>{children}</TooltipContent>
+        </Tooltip>
     );
 }

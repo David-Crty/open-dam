@@ -16,7 +16,7 @@ describe('share links', () => {
             `/assets/${agency.asset_id}`,
         );
         expect(row('For the agency').getByText('Password')).toBeInTheDocument();
-        expect(row('Press kit').getByRole('link', { name: 'Folder: Campaigns' })).toBeInTheDocument();
+        expect(row('Press kit').getByRole('link', { name: 'Campaigns' })).toBeInTheDocument();
         expect(row('Press kit').getByText('Expired')).toBeInTheDocument();
     });
 

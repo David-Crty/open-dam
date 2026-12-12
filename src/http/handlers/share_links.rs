@@ -4,7 +4,9 @@ use laravel::prelude::*;
 use laravel::time::civil::Date;
 use laravel::validation::invalid;
 use serde_json::json;
+use std::collections::HashMap;
 
+use crate::http::resources::AssetResources;
 use crate::models::{Asset, Folder, Organization, Permission, ShareLink, User};
 
 #[laravel::input]
@@ -31,7 +33,15 @@ pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {
         .with((ShareLink::asset, ShareLink::folder, ShareLink::creator))
         .latest(ShareLink::created_at)
         .get()
-        .await?
+        .await?;
+    let assets: Vec<Asset> = links.iter().filter_map(|link| link.asset.as_ref().cloned()).collect();
+    let resources = AssetResources::of(&assets).await?;
+    let thumbnails: HashMap<u64, Option<String>> = assets
+        .into_iter()
+        .map(|asset| (asset.id, resources.make(asset).urls.thumbnail))
+        .collect();
+
+    let links = links
         .into_iter()
         .map(|link| {
             json!({
@@ -43,6 +53,7 @@ pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {
                 "target_type": if link.asset_id.is_some() { "asset" } else { "folder" },
                 "asset_id": link.asset_id,
                 "folder_id": link.folder_id,
+                "target_thumbnail": link.asset_id.and_then(|id| thumbnails.get(&id).cloned().flatten()),
                 "creator": link.creator.as_ref().map(|user| user.name.clone()),
                 "has_password": link.has_password(),
                 "allow_download": link.allow_download,
