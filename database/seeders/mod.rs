@@ -1,8 +1,12 @@
+mod large_library;
+
 use laravel::db::seeder;
 use laravel::model::{create, update};
 
 use crate::actions;
 use crate::config::compose::ComposeS3;
+pub use large_library::large_library;
+
 use crate::models::{Driver, InstanceSettings, Organization, S3Credentials, StorageLocation, StorageSettings, User};
 
 /// Development data: known logins, dynamic images open to local URLs, the compose S3 bucket as the
