@@ -152,10 +152,29 @@ async fn the_asset_page_shows_details_and_urls(app: Application) -> laravel::Res
         .satisfies("asset.urls.original", |url: String| {
             url.ends_with(&format!("/media/{}.jpg", asset.public_id))
         })
-        .equals("presets.0.name", "thumbnail")
-        .satisfies("presets.0.url", |url: String| {
+        .equals("presets.data.0.name", "thumbnail")
+        .satisfies("presets.data.0.url", |url: String| {
             url.ends_with(&format!("/media/t_thumbnail/{}.jpg", asset.public_id))
         });
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_asset_page_pages_through_preset_links(app: Application) -> laravel::Result<()> {
+    let editor = crate::editor().await?;
+    let asset = Asset::factory().create().await?;
+    for index in 0..10 {
+        create!(Preset::factory() { name: format!("size-{index:02}") }).await?;
+    }
+
+    app.get(format!("/assets/{}?presets=2", asset.id))
+        .acting_as(&editor)
+        .await
+        .assert_inertia()
+        .has_count("presets.data", 2)
+        .equals("presets.data.0.name", "size-08")
+        .has_count("preset_names", 10);
 
     Ok(())
 }
@@ -171,7 +190,7 @@ async fn private_assets_get_preset_links_that_work(app: Application) -> laravel:
     let response = app.get(format!("/assets/{}", asset.id)).acting_as(&editor).await;
     crate::export_page_fixture(&response, "private");
 
-    let link = response.assert_inertia().page().props["presets"][0]["url"]
+    let link = response.assert_inertia().page().props["presets"]["data"][0]["url"]
         .as_str()
         .expect("the page links the preset")
         .to_owned();

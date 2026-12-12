@@ -6,7 +6,7 @@ import ConfirmButton from '@/components/confirm-button';
 import CopyButton from '@/components/copy-button';
 import EmptyState from '@/components/empty-state';
 import PageHeader from '@/components/page-header';
-import Pagination from '@/components/pagination';
+import { PaginationFooter } from '@/components/pagination';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -184,13 +184,7 @@ export default function ShareLinksIndex({ links, filters, counts }: Props) {
                             </Table>
                         </div>
                     )}
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                        <p className="text-sm text-muted-foreground tabular-nums">
-                            {links.from !== null &&
-                                `${links.from.toLocaleString()}–${links.to?.toLocaleString()} of ${links.total.toLocaleString()}`}
-                        </p>
-                        <Pagination links={links.links} />
-                    </div>
+                    <PaginationFooter page={links} />
                 </div>
             )}
         </AppLayout>

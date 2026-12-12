@@ -1,5 +1,15 @@
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { Download, ExternalLink, Lock, Share2, SlidersHorizontal, Trash2, X } from 'lucide-react';
+import {
+    ChevronLeft,
+    ChevronRight,
+    Download,
+    ExternalLink,
+    Lock,
+    Share2,
+    SlidersHorizontal,
+    Trash2,
+    X,
+} from 'lucide-react';
 import { type FormEvent, type ReactNode, useState } from 'react';
 
 import PageHeader from '@/components/page-header';
@@ -38,7 +48,7 @@ import AppLayout from '@/layouts/app-layout';
 import { fileSummary, formatBytes, formatDate, formatDateTime } from '@/lib/format';
 import { fixedFormat, type Step, toTransformationString } from '@/lib/transformations';
 import { cn } from '@/lib/utils';
-import type { Asset, Folder, SharedProps } from '@/types';
+import type { Asset, Folder, Paginated, SharedProps } from '@/types';
 
 interface Share {
     id: number;
@@ -64,8 +74,10 @@ export interface Props {
     path: string;
     breadcrumbs: Folder[];
     shares: Share[];
-    /** The asset's URL through each of the organization's presets; none for files that can't be transformed. */
-    presets: PresetLink[];
+    /** A page of the asset's URLs through the organization's presets; none for files that can't be transformed. */
+    presets: Paginated<PresetLink> | null;
+    /** Every preset's name, for the transformation editor. */
+    preset_names: string[];
     tree: Folder[];
 }
 
@@ -78,6 +90,7 @@ export default function AssetShow({
     breadcrumbs,
     shares,
     presets,
+    preset_names,
     tree,
 }: Props) {
     const { auth } = usePage<SharedProps>().props;
@@ -142,7 +155,7 @@ export default function AssetShow({
                     <DetailsCard asset={asset} tree={tree} canEdit={can?.edit_assets ?? false} />
                 </div>
                 <div className="flex min-w-0 flex-col gap-6">
-                    <LinksCard asset={asset} presets={presets} shares={shares} />
+                    <LinksCard asset={asset} presets={presets} presetNames={preset_names} shares={shares} />
                     <InformationCard
                         asset={asset}
                         metadata={metadata}
@@ -331,7 +344,17 @@ function DetailsCard({ asset, tree, canEdit }: { asset: Asset; tree: Folder[]; c
     );
 }
 
-function LinksCard({ asset, presets, shares }: { asset: Asset; presets: PresetLink[]; shares: Share[] }) {
+function LinksCard({
+    asset,
+    presets,
+    presetNames,
+    shares,
+}: {
+    asset: Asset;
+    presets: Paginated<PresetLink> | null;
+    presetNames: string[];
+    shares: Share[];
+}) {
     const expires = new URL(asset.urls.original, window.location.href).searchParams.get('expires');
 
     return (
@@ -340,7 +363,7 @@ function LinksCard({ asset, presets, shares }: { asset: Asset; presets: PresetLi
                 <CardTitle>Links</CardTitle>
                 {asset.transformable && (
                     <CardAction>
-                        <TransformDialog asset={asset} presets={presets.map((preset) => preset.name)} />
+                        <TransformDialog asset={asset} presets={presetNames} />
                     </CardAction>
                 )}
             </CardHeader>
@@ -352,9 +375,9 @@ function LinksCard({ asset, presets, shares }: { asset: Asset; presets: PresetLi
                         url={asset.urls.original}
                     />
                 </LinkGroup>
-                {presets.length > 0 && (
-                    <LinkGroup title="Presets">
-                        {presets.map((preset) => (
+                {presets && presets.total > 0 && (
+                    <LinkGroup title="Presets" action={<PresetPager presets={presets} />}>
+                        {presets.data.map((preset) => (
                             <LinkRow
                                 key={preset.name}
                                 label={preset.name}
@@ -390,6 +413,34 @@ function LinksCard({ asset, presets, shares }: { asset: Asset; presets: PresetLi
                 )}
             </CardContent>
         </Card>
+    );
+}
+
+/** Pages through the preset links, reloading only them. */
+function PresetPager({ presets }: { presets: Paginated<PresetLink> }) {
+    if (presets.last_page <= 1) return null;
+
+    const step = (url: string | null, label: string, Icon: typeof ChevronLeft) =>
+        url ? (
+            <Button variant="ghost" size="icon-xs" asChild>
+                <Link href={url} only={['presets']} preserveScroll preserveState aria-label={label} title={label}>
+                    <Icon />
+                </Link>
+            </Button>
+        ) : (
+            <Button variant="ghost" size="icon-xs" disabled aria-label={label}>
+                <Icon />
+            </Button>
+        );
+
+    return (
+        <div className="flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
+            {step(presets.prev_page_url, 'Previous presets', ChevronLeft)}
+            <span>
+                {presets.from}–{presets.to} of {presets.total}
+            </span>
+            {step(presets.next_page_url, 'Next presets', ChevronRight)}
+        </div>
     );
 }
 

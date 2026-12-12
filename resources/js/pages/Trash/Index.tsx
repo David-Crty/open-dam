@@ -5,7 +5,7 @@ import EmptyState from '@/components/empty-state';
 import PageHeader from '@/components/page-header';
 import AssetThumbnail from '@/components/asset-thumbnail';
 import ConfirmButton from '@/components/confirm-button';
-import Pagination from '@/components/pagination';
+import { PaginationFooter } from '@/components/pagination';
 import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
 import { formatBytes, formatDate } from '@/lib/format';
@@ -79,7 +79,7 @@ export default function TrashIndex({ assets, retention_days }: Props) {
                     ))}
                 </ul>
             )}
-            <Pagination links={assets.links} />
+            {assets.total > 0 && <PaginationFooter page={assets} />}
         </AppLayout>
     );
 }

@@ -5,7 +5,7 @@ import { props, shared } from '@tests/fixtures/Presets/Index/default';
 import { lastVisit, renderPage } from '@tests/render-page';
 import PresetsIndex from '@/pages/Presets/Index';
 
-const thumbnail = props.presets.find((preset) => preset.name === 'thumbnail')!;
+const thumbnail = props.presets.data.find((preset) => preset.name === 'thumbnail')!;
 
 async function render() {
     const request = fakeHttp(() => ({ body: { url: 'http://localhost/media/t_thumbnail/sample.jpg' } }));
@@ -24,6 +24,7 @@ describe('presets', () => {
         expect(screen.getByText('c_fill,w_300,h_300')).toBeInTheDocument();
         expect(request).toHaveBeenCalledTimes(2);
         expect(lastRequest(request).url).toBe(`/assets/${props.samples[0]!.id}/urls`);
+        expect(screen.getByText('1–2 of 2')).toBeInTheDocument();
     });
 
     it('previews presets on the sample image of choice, and opens one from its preview', async () => {

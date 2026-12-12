@@ -87,6 +87,24 @@ async fn changing_a_preset_drops_its_cached_renditions(app: Application) -> lara
 }
 
 #[laravel::test]
+async fn the_presets_page_is_paginated(app: Application) -> laravel::Result<()> {
+    let editor = crate::editor().await?;
+    for index in 0..30 {
+        create!(Preset::factory() { name: format!("size-{index:02}") }).await?;
+    }
+
+    app.get("/presets?page=2")
+        .acting_as(&editor)
+        .await
+        .assert_inertia()
+        .has_count("presets.data", 6)
+        .equals("presets.total", 30)
+        .equals("presets.data.0.name", "size-24");
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn the_presets_page_lists_presets_and_sample_images(app: Application) -> laravel::Result<()> {
     let editor = crate::editor().await?;
     create!(Preset::factory() {
@@ -107,7 +125,7 @@ async fn the_presets_page_lists_presets_and_sample_images(app: Application) -> l
     response
         .assert_inertia()
         .component("Presets/Index")
-        .has_count("presets", 2)
+        .has_count("presets.data", 2)
         .has_count("samples", 2);
     crate::export_page_fixture(&response, "default");
 

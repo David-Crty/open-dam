@@ -1,6 +1,7 @@
 use laravel::db::Json;
 use laravel::http::{Created, UploadedFile};
 use laravel::inertia::{self, Page, props};
+use laravel::pagination::Paginator;
 use laravel::prelude::*;
 use laravel::validation::Sometimes;
 use serde_json::{Value, json};
@@ -71,6 +72,7 @@ pub async fn show(user: Authenticated<User>, asset: Asset) -> laravel::Result<Pa
     let visibility = asset.visibility().await?;
     let settings = OrganizationSettings::of(asset.organization_id).await?;
     let presets = preset_links(&asset, visibility, &settings).await?;
+    let preset_names = Preset::names_for(asset.organization_id).await?;
     let metadata = asset.metadata.clone();
     let location = asset.location().await?.name;
     let path = asset.path.clone();
@@ -86,34 +88,39 @@ pub async fn show(user: Authenticated<User>, asset: Asset) -> laravel::Result<Pa
             breadcrumbs,
             shares,
             presets,
+            preset_names,
             tree => folder_tree().await?,
         },
     ))
 }
 
-/// The asset's delivery URL through each of its organization's presets, signed when it must be.
+/// A page of the asset's delivery URLs through its organization's presets, signed when they must
+/// be, or none for files that can't be transformed.
 async fn preset_links(
     asset: &Asset,
     visibility: Visibility,
     settings: &OrganizationSettings,
-) -> laravel::Result<Vec<Value>> {
+) -> laravel::Result<Option<Paginator<Value>>> {
     if !asset.is_transformable() {
-        return Ok(Vec::new());
+        return Ok(None);
     }
 
-    let presets = Preset::for_organization(asset.organization_id).await?;
+    let page = Preset::query()
+        .filter(Preset::organization_id.eq(asset.organization_id))
+        .order_by(Preset::name)
+        .paginate(8)
+        .page_name("presets")
+        .await?
+        .with_query_string();
 
-    Ok(presets
-        .into_iter()
-        .map(|preset| {
-            let transformation = format!("t_{}", preset.name);
-            json!({
-                "name": preset.name,
-                "transformation": preset.transformation,
-                "url": delivery::url(&asset.public_id, &asset.extension, &transformation, visibility, settings),
-            })
+    Ok(Some(page.map(|preset| {
+        let transformation = format!("t_{}", preset.name);
+        json!({
+            "name": preset.name,
+            "transformation": preset.transformation,
+            "url": delivery::url(&asset.public_id, &asset.extension, &transformation, visibility, settings),
         })
-        .collect())
+    })))
 }
 
 /// Receives one uploaded file. The library uploads files one request at a time to show progress.

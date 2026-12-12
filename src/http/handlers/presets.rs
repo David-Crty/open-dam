@@ -25,7 +25,12 @@ pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {
     user.authorize(Permission::ViewAssets, ()).await?;
     let organization_id = Organization::current_id()?;
 
-    let presets = Preset::for_organization(organization_id).await?;
+    let presets = Preset::query()
+        .filter(Preset::organization_id.eq(organization_id))
+        .order_by(Preset::name)
+        .paginate(24)
+        .await?
+        .map(PresetResource::new);
     let samples = Asset::query()
         .filter(Asset::organization_id.eq(organization_id) & Asset::is_active())
         .filter(Asset::extension.is_in(["jpg", "png", "webp", "gif"]))
@@ -37,7 +42,7 @@ pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {
     Ok(inertia::render(
         "Presets/Index",
         props! {
-            presets => presets.into_iter().map(PresetResource::new).collect::<Vec<_>>(),
+            presets,
             samples => AssetResource::many(samples).await?,
         },
     ))

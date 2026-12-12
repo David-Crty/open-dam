@@ -108,7 +108,7 @@ describe('asset page', () => {
         const { user } = render();
         await settleHttp();
 
-        const preset = props.presets[0]!;
+        const preset = props.presets!.data[0]!;
         const share = props.shares[0]!;
         expect(screen.getByRole('link', { name: 'Open Original' })).toHaveAttribute('href', asset.urls.original);
         expect(screen.getByRole('link', { name: `Open ${preset.name}` })).toHaveAttribute('href', preset.url);
@@ -121,13 +121,40 @@ describe('asset page', () => {
         expect(screen.getByRole('button', { name: 'Copied' })).toBeInTheDocument();
     });
 
+    it('pages through the preset links, reloading only them', async () => {
+        const presets = {
+            ...props.presets!,
+            last_page: 2,
+            total: 10,
+            from: 1,
+            to: 8,
+            next_page_url: `http://localhost/assets/${asset.id}?presets=2`,
+        };
+        const { user, visit } = renderPage(AssetShow, {
+            props: { ...props, presets },
+            shared,
+            url: `/assets/${asset.id}`,
+        });
+        await settleHttp();
+
+        expect(screen.getByText('1–8 of 10')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Previous presets' })).toBeDisabled();
+        await user.click(screen.getByRole('link', { name: 'Next presets' }));
+
+        expect(lastVisit(visit).url).toBe(`/assets/${asset.id}?presets=2`);
+        expect(lastVisitOptions(visit)).toEqual(expect.objectContaining({ only: ['presets'], preserveScroll: true }));
+    });
+
     it('says when the signed links of a private asset expire', async () => {
         renderPage(AssetShow, { props: privateProps, shared: privateShared, url: `/assets/${privateProps.asset.id}` });
         await settleHttp();
 
         expect(screen.getByText('Private')).toBeInTheDocument();
         expect(screen.getByText(/these links are signed and stop working after/)).toBeInTheDocument();
-        expect(screen.getByRole('link', { name: 'Open tiny' })).toHaveAttribute('href', privateProps.presets[0]!.url);
+        expect(screen.getByRole('link', { name: 'Open tiny' })).toHaveAttribute(
+            'href',
+            privateProps.presets!.data[0]!.url,
+        );
     });
 
     it('shows the EXIF data among the metadata', async () => {

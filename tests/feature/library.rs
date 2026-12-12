@@ -204,7 +204,7 @@ async fn each_organization_sees_only_its_own_library(app: Application) -> larave
         .acting_as(&editor)
         .await
         .assert_inertia()
-        .has_count("presets", 0);
+        .has_count("presets.data", 0);
     app.get("/share-links")
         .acting_as(&editor)
         .await

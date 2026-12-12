@@ -8,6 +8,7 @@ import ConfirmButton from '@/components/confirm-button';
 import EmptyState from '@/components/empty-state';
 import InputError from '@/components/input-error';
 import PageHeader from '@/components/page-header';
+import { PaginationFooter } from '@/components/pagination';
 import TransformationEditor from '@/components/transformation-editor';
 import TransformationPreview from '@/components/transformation-preview';
 import { Button } from '@/components/ui/button';
@@ -34,12 +35,12 @@ import { useTransformationUrl } from '@/hooks/use-transformation-url';
 import AppLayout from '@/layouts/app-layout';
 import { type Step, toTransformationString } from '@/lib/transformations';
 import { cn } from '@/lib/utils';
-import type { Asset, Preset, SharedProps } from '@/types';
+import type { Asset, Paginated, Preset, SharedProps } from '@/types';
 
 type EditablePreset = Preset & { steps: Step[] };
 
 export interface Props {
-    presets: EditablePreset[];
+    presets: Paginated<EditablePreset>;
     samples: Asset[];
 }
 
@@ -60,7 +61,7 @@ export default function PresetsIndex({ presets, samples }: Props) {
                 }
                 actions={
                     <>
-                        {sample && samples.length > 1 && presets.length > 0 && (
+                        {sample && samples.length > 1 && presets.total > 0 && (
                             <SampleSelect samples={samples} value={sample} onChange={setSample} />
                         )}
                         {canEdit && (
@@ -72,20 +73,23 @@ export default function PresetsIndex({ presets, samples }: Props) {
                 }
             />
 
-            {presets.length === 0 ? (
+            {presets.total === 0 ? (
                 <EmptyState icon={SlidersHorizontal}>
                     No presets yet. Create one for each image size your sites use.
                 </EmptyState>
             ) : (
-                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                    {presets.map((preset) => (
-                        <PresetCard
-                            key={preset.id}
-                            preset={preset}
-                            sample={sample}
-                            onEdit={canEdit ? () => setEditing(preset) : undefined}
-                        />
-                    ))}
+                <div className="flex flex-col gap-4">
+                    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                        {presets.data.map((preset) => (
+                            <PresetCard
+                                key={preset.id}
+                                preset={preset}
+                                sample={sample}
+                                onEdit={canEdit ? () => setEditing(preset) : undefined}
+                            />
+                        ))}
+                    </div>
+                    <PaginationFooter page={presets} />
                 </div>
             )}
 

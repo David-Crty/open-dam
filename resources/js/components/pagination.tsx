@@ -1,7 +1,7 @@
 import { Link } from '@inertiajs/react';
 
 import { Button } from '@/components/ui/button';
-import type { PaginationLink } from '@/types';
+import type { Paginated, PaginationLink } from '@/types';
 
 export default function Pagination({ links }: { links: PaginationLink[] }) {
     if (links.length <= 3) return null;
@@ -22,5 +22,18 @@ export default function Pagination({ links }: { links: PaginationLink[] }) {
                 ),
             )}
         </nav>
+    );
+}
+
+/** Which items a page shows out of how many, with the links to the other pages. */
+export function PaginationFooter({ page }: { page: Paginated<unknown> }) {
+    return (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-muted-foreground tabular-nums">
+                {page.from !== null &&
+                    `${page.from.toLocaleString()}–${page.to?.toLocaleString()} of ${page.total.toLocaleString()}`}
+            </p>
+            <Pagination links={page.links} />
+        </div>
     );
 }
