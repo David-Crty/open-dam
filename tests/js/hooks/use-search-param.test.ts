@@ -6,9 +6,13 @@ function setup(current = '') {
     const search = vi.fn();
     const hook = renderHook(({ current }) => useSearchParam(current, search), { initialProps: { current } });
     const type = (text: string) => act(() => hook.result.current[1](text));
-    const pause = () => act(() => vi.advanceTimersByTime(300));
+    const wait = (ms: number) =>
+        act(() => {
+            vi.advanceTimersByTime(ms);
+        });
+    const pause = () => wait(300);
 
-    return { search, hook, type, pause };
+    return { search, hook, type, wait, pause };
 }
 
 describe('useSearchParam', () => {
@@ -16,13 +20,13 @@ describe('useSearchParam', () => {
     afterEach(() => vi.useRealTimers());
 
     it('searches the trimmed text once typing pauses, and not the text it started with', () => {
-        const { search, type, pause } = setup('sun');
+        const { search, type, wait, pause } = setup('sun');
 
         pause();
         expect(search).not.toHaveBeenCalled();
 
         type('sunset ');
-        act(() => vi.advanceTimersByTime(200));
+        wait(200);
         type('sunsets ');
         pause();
 
