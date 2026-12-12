@@ -29,6 +29,7 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.timestamps();
 
             table.index(["folder_id", "created_at"]);
+            table.index(["uploaded_by"]);
             table.index(["deleted_at"]);
         })
         .await

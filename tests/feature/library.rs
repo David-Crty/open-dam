@@ -209,7 +209,7 @@ async fn each_organization_sees_only_its_own_library(app: Application) -> larave
         .acting_as(&editor)
         .await
         .assert_inertia()
-        .has_count("links", 0);
+        .has_count("links.data", 0);
     app.get(format!("/library?folder={}", their_folder.id))
         .acting_as(&editor)
         .await

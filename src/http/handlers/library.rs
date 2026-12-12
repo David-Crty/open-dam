@@ -1,4 +1,6 @@
-use laravel::db::Condition;
+use std::collections::HashMap;
+
+use laravel::db::{self, Condition, col};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::time::{Dates, ToSpan, ZonedDateTime};
@@ -136,12 +138,12 @@ pub async fn index(user: Authenticated<User>, Query(filters): Query<LibraryFilte
 
 /// Everyone who uploaded an asset still in the organization's library, by name.
 async fn uploaders(organization_id: u64) -> laravel::Result<Vec<Person>> {
-    let uploaded = Asset::query()
-        .filter(Asset::organization_id.eq(organization_id) & Asset::is_active())
-        .select_column(Asset::uploaded_by);
+    let uploaded = db::table("assets").filter(
+        col("assets.uploaded_by").eq(col("users.id")) & Asset::organization_id.eq(organization_id) & Asset::is_active(),
+    );
 
     Ok(User::query()
-        .filter(User::id.is_in(uploaded))
+        .filter(db::exists(uploaded))
         .order_by(User::name)
         .get()
         .await?
@@ -154,17 +156,27 @@ async fn uploaders(organization_id: u64) -> laravel::Result<Vec<Person>> {
         .collect())
 }
 
-/// The current organization's folders.
+/// The current organization's folders, with their assets counted in one grouped query.
 pub async fn folder_tree() -> laravel::Result<Vec<FolderNode>> {
+    let organization_id = Organization::current_id()?;
+    let counts: HashMap<u64, u64> = db::table("assets")
+        .select((Asset::folder_id, col("*").count().alias("assets")))
+        .filter(Asset::organization_id.eq(organization_id) & Asset::is_active() & Asset::folder_id.is_not_null())
+        .group_by([Asset::folder_id])
+        .get::<(i64, i64)>()
+        .await?
+        .into_iter()
+        .map(|(folder_id, assets)| (folder_id as u64, assets as u64))
+        .collect();
+
     Ok(Folder::query()
-        .filter(Folder::organization_id.eq(Organization::current_id()?))
-        .with_count(Folder::active_assets)
+        .filter(Folder::organization_id.eq(organization_id))
         .order_by(Folder::name)
         .get()
         .await?
         .into_iter()
         .map(|folder| FolderNode {
-            assets_count: folder.active_assets.count(),
+            assets_count: counts.get(&folder.id).copied().unwrap_or(0),
             id: folder.id,
             parent_id: folder.parent_id,
             name: folder.name,
