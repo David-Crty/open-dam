@@ -62,8 +62,7 @@ describe('dynamic image transformation', () => {
     it('signs URLs for an S3 object once the bucket and key are set', async () => {
         const request = answer();
         const { user } = render();
-        await user.click(screen.getByLabelText('Type'));
-        await user.click(screen.getByRole('option', { name: 'S3 bucket' }));
+        await user.click(screen.getByRole('tab', { name: 'S3 bucket' }));
         await previewLoaded();
         expect(request).toHaveBeenCalledTimes(0);
         expect(screen.getByText('Choose an image to see it transformed.')).toBeInTheDocument();
@@ -92,6 +91,7 @@ describe('dynamic image transformation', () => {
             'src',
             'http://localhost/media/s--sig--/fetch/c_fill,w_600,h_400,f_auto/abc.jpg',
         );
+        await user.click(screen.getByRole('button', { name: 'Signed source' }));
         expect(screen.getByText(/"bucket": "photos"/)).toBeInTheDocument();
     });
 
@@ -99,8 +99,7 @@ describe('dynamic image transformation', () => {
         const request = answer();
         const { user } = render();
 
-        await user.click(screen.getByLabelText('Type'));
-        await user.click(screen.getByRole('option', { name: 'Public URL' }));
+        await user.click(screen.getByRole('tab', { name: 'Public URL' }));
         await user.type(screen.getByLabelText('URL'), 'https://example.com/hero.jpg');
         await user.click(screen.getByRole('tab', { name: 'Preset' }));
         await previewLoaded();
@@ -116,8 +115,7 @@ describe('dynamic image transformation', () => {
         const request = answer();
         const { user } = render();
 
-        await user.click(screen.getByLabelText('Type'));
-        await user.click(screen.getByRole('option', { name: 'Local file' }));
+        await user.click(screen.getByRole('tab', { name: 'Local file' }));
         expect(screen.getByText(props.local_root)).toBeInTheDocument();
         await user.type(screen.getByLabelText('Path'), 'products/shoe.png');
         await previewLoaded();

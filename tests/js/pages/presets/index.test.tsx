@@ -34,6 +34,7 @@ describe('presets', () => {
         await user.type(dialog.getByLabelText('Name'), 'Card');
         await user.clear(dialog.getByLabelText('Width (px)'));
         await user.type(dialog.getByLabelText('Width (px)'), '600');
+        await user.click(dialog.getByRole('button', { name: 'Adjust' }));
         await user.click(dialog.getByRole('switch', { name: 'Grayscale' }));
         expect(dialog.getByText('c_fill,w_600,h_400,e_grayscale')).toBeInTheDocument();
         expect(dialog.queryByRole('button', { name: 'Add preset' })).not.toBeInTheDocument();

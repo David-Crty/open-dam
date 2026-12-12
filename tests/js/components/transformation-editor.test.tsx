@@ -29,7 +29,7 @@ describe('TransformationEditor', () => {
 
         await user.type(screen.getByLabelText('Width (px)'), '400');
         await user.type(screen.getByLabelText('Height (px)'), '300');
-        expect(screen.getByRole('button', { name: 'Focus north' })).toBeDisabled();
+        expect(screen.queryByRole('button', { name: 'Focus north' })).not.toBeInTheDocument();
 
         await user.click(screen.getByLabelText('Resize mode'));
         await user.click(screen.getByRole('option', { name: 'Fill and crop' }));
@@ -51,13 +51,31 @@ describe('TransformationEditor', () => {
     it('adjusts with effects, including negative values, and clears them', async () => {
         const { user, output } = setup();
 
-        await user.type(screen.getByLabelText('Brightness (-99 to 100)'), '-20');
+        await user.click(screen.getByRole('button', { name: 'Adjust' }));
+        await user.type(screen.getByLabelText('Brightness'), '-20');
         await user.click(screen.getByRole('switch', { name: 'Negative' }));
         expect(output()).toBe('e_brightness:-20,e_negate');
 
-        await user.clear(screen.getByLabelText('Brightness (-99 to 100)'));
+        await user.clear(screen.getByLabelText('Brightness'));
         await user.click(screen.getByRole('switch', { name: 'Negative' }));
         expect(output()).toBe('');
+    });
+
+    it('folds settings away with a summary, and drags an effect on and off', async () => {
+        const { user, output } = setup([{ effects: [{ effect: 'grayscale' }] }]);
+
+        expect(screen.getByRole('switch', { name: 'Grayscale' })).toBeChecked();
+        await user.click(screen.getByRole('button', { name: 'Adjust' }));
+        expect(screen.queryByRole('switch', { name: 'Grayscale' })).not.toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: /^Adjust\s*Grayscale$/ }));
+
+        screen.getByRole('slider', { name: 'Blur slider' }).focus();
+        await user.keyboard('{ArrowRight}{ArrowRight}');
+        expect(output()).toBe('e_grayscale,e_blur:2');
+        expect(screen.getByLabelText('Blur')).toHaveValue('2');
+
+        await user.keyboard('{Home}');
+        expect(output()).toBe('e_grayscale');
     });
 
     it('sets the output format, quality, and background', async () => {
@@ -65,11 +83,11 @@ describe('TransformationEditor', () => {
 
         await user.click(screen.getByLabelText('Format'));
         await user.click(screen.getByRole('option', { name: 'AVIF' }));
-        await user.type(screen.getByLabelText('Quality (1 to 100, or auto)'), '60');
+        await user.type(screen.getByLabelText('Quality'), '60');
         expect(output()).toBe('b_rgb:ff8800,q_60,f_avif');
 
-        await user.clear(screen.getByLabelText('Quality (1 to 100, or auto)'));
-        await user.type(screen.getByLabelText('Quality (1 to 100, or auto)'), 'a');
+        await user.clear(screen.getByLabelText('Quality'));
+        await user.type(screen.getByLabelText('Quality'), 'a');
         await user.click(screen.getByRole('button', { name: 'Clear background' }));
         expect(output()).toBe('q_auto,f_avif');
     });
@@ -83,6 +101,7 @@ describe('TransformationEditor', () => {
         await user.click(screen.getByRole('combobox', { name: 'Preset' }));
         await user.click(screen.getByRole('option', { name: 't_hero' }));
         await user.click(screen.getByRole('button', { name: 'Add adjustments' }));
+        await user.click(screen.getByRole('button', { name: 'Adjust' }));
         await user.click(screen.getByRole('switch', { name: 'Grayscale' }));
         expect(output()).toBe('t_hero/e_grayscale');
 
@@ -120,7 +139,8 @@ describe('TransformationEditor', () => {
         const { user, output } = setup([{ width: 200 }], ['card']);
 
         await user.click(screen.getByRole('button', { name: 'Add step' }));
-        await user.click(screen.getAllByRole('switch', { name: 'Grayscale' })[1]!);
+        await user.click(screen.getAllByRole('button', { name: 'Adjust' })[1]!);
+        await user.click(screen.getByRole('switch', { name: 'Grayscale' }));
         expect(output()).toBe('w_200/e_grayscale');
 
         await user.click(screen.getByRole('button', { name: 'Remove step 1' }));

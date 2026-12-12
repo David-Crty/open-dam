@@ -86,6 +86,7 @@ describe('asset page', () => {
 
         await user.clear(screen.getByLabelText('Height (px)'));
         await user.type(screen.getByLabelText('Height (px)'), '300');
+        await user.click(screen.getByRole('button', { name: 'Adjust' }));
         await user.click(screen.getByRole('switch', { name: 'Grayscale' }));
         await previewLoaded();
 
