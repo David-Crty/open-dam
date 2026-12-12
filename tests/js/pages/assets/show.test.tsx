@@ -1,6 +1,6 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 
-import { fakeHttp, lastRequest, previewLoaded, settleHttp } from '@tests/fake-http';
+import { fakeHttp, lastRequest, debounceElapsed, settleHttp } from '@tests/fake-http';
 import { props, shared } from '@tests/fixtures/Assets/Show/default';
 import { props as documentProps, shared as viewerShared } from '@tests/fixtures/Assets/Show/document';
 import { props as privateProps, shared as privateShared } from '@tests/fixtures/Assets/Show/private';
@@ -17,7 +17,7 @@ function render() {
 
 async function openTransform(user: ReturnType<typeof render>['user']) {
     await user.click(screen.getByRole('button', { name: 'Transform' }));
-    await previewLoaded();
+    await debounceElapsed();
 }
 
 describe('asset page', () => {
@@ -64,7 +64,7 @@ describe('asset page', () => {
 
     it('builds a transformation and shows its signed preview URL', async () => {
         const { user, request } = render();
-        await previewLoaded();
+        await debounceElapsed();
         expect(request).not.toHaveBeenCalled();
 
         await openTransform(user);
@@ -82,7 +82,7 @@ describe('asset page', () => {
         await user.type(screen.getByLabelText('Height (px)'), '300');
         await user.click(screen.getByRole('button', { name: 'Adjust' }));
         await user.click(screen.getByRole('switch', { name: 'Grayscale' }));
-        await previewLoaded();
+        await debounceElapsed();
 
         expect(lastRequest(request).json).toEqual({
             transformation: 'c_limit,w_800,h_300,e_grayscale,f_auto',
@@ -138,13 +138,12 @@ describe('asset page', () => {
         expect(lastVisitOptions(visit)).toEqual(expect.objectContaining({ only: ['presets'], preserveScroll: true }));
 
         await user.type(screen.getByLabelText('Search presets'), 'hero');
-        await waitFor(() =>
-            expect(lastVisit(visit)).toEqual({
-                url: `/assets/${asset.id}`,
-                method: 'get',
-                data: { preset_search: 'hero' },
-            }),
-        );
+        await debounceElapsed();
+        expect(lastVisit(visit)).toEqual({
+            url: `/assets/${asset.id}`,
+            method: 'get',
+            data: { preset_search: 'hero' },
+        });
         expect(lastVisitOptions(visit)).toEqual(expect.objectContaining({ only: ['presets', 'preset_search'] }));
     });
 

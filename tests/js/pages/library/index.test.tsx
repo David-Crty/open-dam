@@ -1,7 +1,7 @@
 import { router } from '@inertiajs/react';
 import { fireEvent, screen, within } from '@testing-library/react';
 
-import { fakeHttp, lastRequest, settleHttp } from '@tests/fake-http';
+import { fakeHttp, lastRequest, settleHttp, debounceElapsed } from '@tests/fake-http';
 import { props, shared } from '@tests/fixtures/Library/Index/default';
 import { props as folderProps, shared as viewerShared } from '@tests/fixtures/Library/Index/folder';
 import { props as viewerProps } from '@tests/fixtures/Library/Index/viewer';
@@ -79,16 +79,18 @@ describe('library', () => {
         expect(screen.queryByRole('button', { name: /More actions for folder/ })).not.toBeInTheDocument();
     });
 
-    it('searches titles through the URL, keeping the current folder', async () => {
+    it('searches titles once typing pauses, keeping the current folder', async () => {
         const { user, visit } = renderPage(LibraryIndex, { props: folderProps, shared: viewerShared, url: '/library' });
 
-        await user.type(screen.getByPlaceholderText('Search titles and file names'), 'sunset{Enter}');
+        await user.type(screen.getByLabelText('Search the library'), 'sunset');
 
+        await debounceElapsed();
         expect(lastVisit(visit)).toEqual({
             url: '/library',
             method: 'get',
             data: { q: 'sunset', folder: folderProps.folder!.id },
         });
+        expect(visit).toHaveBeenCalledTimes(1);
     });
 
     it('filters by a tag when one is clicked, and clears the filters', async () => {

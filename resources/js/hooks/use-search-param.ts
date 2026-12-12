@@ -1,23 +1,35 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 
 /**
- * The text of a search box that filters a list on the server: `search` runs with the text once
- * typing pauses, and not for the text the page was loaded with.
+ * The text of a search box that filters a list on the server, whose search is `current`. `search`
+ * runs with the text once typing pauses. When the list's search changes some other way, such as
+ * clearing the filters, the box follows it.
  */
-export function useSearchParam(initial: string, search: (text: string) => void, delay = 300) {
-    const [text, setText] = useState(initial);
-    const sent = useRef(initial);
+export function useSearchParam(current: string, search: (text: string) => void, delay = 300) {
+    const [text, setText] = useState(current);
+    const [sent, setSent] = useState(current);
+    const [seen, setSeen] = useState(current);
+
+    if (current !== seen) {
+        setSeen(current);
+        if (current !== sent) {
+            setSent(current);
+            setText(current);
+        }
+    }
+
     const send = useEffectEvent((text: string) => {
-        sent.current = text;
-        search(text.trim());
+        setSent(text);
+        search(text);
     });
 
     useEffect(() => {
-        if (text.trim() === sent.current.trim()) return;
+        const trimmed = text.trim();
+        if (trimmed === sent) return;
 
-        const timer = setTimeout(() => send(text), delay);
+        const timer = setTimeout(() => send(trimmed), delay);
         return () => clearTimeout(timer);
-    }, [text, delay]);
+    }, [text, sent, delay]);
 
     return [text, setText] as const;
 }

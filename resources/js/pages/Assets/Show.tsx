@@ -395,7 +395,7 @@ function LinksCard({
                         intro={
                             <>
                                 {(presets.total > presets.per_page || presetSearch) && (
-                                    <PresetSearch asset={asset} initial={presetSearch ?? ''} />
+                                    <PresetSearch asset={asset} current={presetSearch ?? ''} />
                                 )}
                                 {presets.total === 0 && (
                                     <p className="py-1.5 text-sm text-muted-foreground">
@@ -445,8 +445,8 @@ function LinksCard({
 }
 
 /** Narrows the preset links as you type, reloading only them. */
-function PresetSearch({ asset, initial }: { asset: Asset; initial: string }) {
-    const [search, setSearch] = useSearchParam(initial, (text) =>
+function PresetSearch({ asset, current }: { asset: Asset; current: string }) {
+    const [search, setSearch] = useSearchParam(current, (text) =>
         router.get(`/assets/${asset.id}`, text ? { preset_search: text } : {}, {
             only: ['presets', 'preset_search'],
             preserveState: true,

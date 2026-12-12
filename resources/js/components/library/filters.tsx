@@ -1,5 +1,5 @@
 import { Check, ChevronDown, X } from 'lucide-react';
-import { type FormEvent, type ReactNode, useState } from 'react';
+import type { ReactNode } from 'react';
 
 import SearchInput from '@/components/search-input';
 import { Button } from '@/components/ui/button';
@@ -10,6 +10,7 @@ import {
     DropdownMenuRadioItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { useSearchParam } from '@/hooks/use-search-param';
 import { cn } from '@/lib/utils';
 import type { AssetKind, Person } from '@/types';
 
@@ -51,25 +52,20 @@ export default function Filters({
     people: Person[];
     onChange: (overrides: Partial<LibraryFilters>) => void;
 }) {
-    const [query, setQuery] = useState(filters.q ?? '');
+    const [query, setQuery] = useSearchParam(filters.q ?? '', (q) => onChange({ q: q || null }));
     const modified = modifiedOptions();
     const uploader = people.find((person) => person.id === filters.uploader);
     const filtering = Object.values(filters).some((value) => value !== null && value !== '');
 
-    function submit(event: FormEvent) {
-        event.preventDefault();
-        onChange({ q: query || null });
-    }
-
     return (
         <div className="flex flex-wrap items-center gap-2">
-            <form onSubmit={submit} className="w-full sm:w-72">
-                <SearchInput
-                    value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                    placeholder="Search titles and file names"
-                />
-            </form>
+            <SearchInput
+                aria-label="Search the library"
+                placeholder="Search titles and file names"
+                className="w-full sm:w-72"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+            />
             <FilterChip
                 label="Type"
                 value={filters.kind ? KINDS[filters.kind] : null}
@@ -132,10 +128,7 @@ export default function Filters({
                 <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => {
-                        setQuery('');
-                        onChange({ q: null, kind: null, tag: null, uploader: null, modified: null });
-                    }}
+                    onClick={() => onChange({ q: null, kind: null, tag: null, uploader: null, modified: null })}
                 >
                     Clear filters
                 </Button>
