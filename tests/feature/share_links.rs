@@ -1,6 +1,8 @@
 use app::models::{Asset, Folder, ShareLink};
 use laravel::model::create;
 use laravel::testing::prelude::*;
+use laravel::time::{Dates, ToSpan};
+use serde_json::json;
 
 #[laravel::test]
 async fn editors_share_an_asset(app: Application) -> laravel::Result<()> {
@@ -177,8 +179,53 @@ async fn the_share_links_page_lists_every_link(app: Application) -> laravel::Res
     response
         .assert_inertia()
         .component("ShareLinks/Index")
-        .has_count("links", 2);
+        .has_count("links.data", 2)
+        .equals("counts", json!({ "all": 2, "active": 1, "expired": 1 }));
     crate::export_page_fixture(&response, "default");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_share_links_page_lists_active_or_expired_links(app: Application) -> laravel::Result<()> {
+    let editor = crate::editor().await?;
+    let asset = Asset::factory().create().await?;
+    create!(ShareLink::factory() { name: "Open", asset_id: asset.id }).await?;
+    create!(ShareLink::factory() { name: "Open for a week", asset_id: asset.id, expires_at: laravel::now().plus(7.days()) })
+        .await?;
+    create!(ShareLink::factory() { name: "Closed", asset_id: asset.id, expires_at: laravel::now() }).await?;
+
+    app.get("/share-links?status=active")
+        .acting_as(&editor)
+        .await
+        .assert_inertia()
+        .has_count("links.data", 2)
+        .equals("filters.status", "active");
+    app.get("/share-links?status=expired")
+        .acting_as(&editor)
+        .await
+        .assert_inertia()
+        .has_count("links.data", 1)
+        .equals("links.data.0.name", "Closed");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_share_links_page_is_paginated(app: Application) -> laravel::Result<()> {
+    let editor = crate::editor().await?;
+    let asset = Asset::factory().create().await?;
+    for _ in 0..55 {
+        create!(ShareLink::factory() { asset_id: asset.id }).await?;
+    }
+
+    app.get("/share-links?page=2")
+        .acting_as(&editor)
+        .await
+        .assert_inertia()
+        .has_count("links.data", 5)
+        .equals("links.total", 55)
+        .equals("counts.all", 55);
 
     Ok(())
 }

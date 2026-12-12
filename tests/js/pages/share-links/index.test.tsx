@@ -5,7 +5,7 @@ import { lastVisit, renderPage } from '@tests/render-page';
 import ShareLinksIndex from '@/pages/ShareLinks/Index';
 
 const row = (name: string) => within(screen.getByText(name, { selector: 'p' }).closest('tr')!);
-const agency = props.links.find((link) => link.name === 'For the agency')!;
+const agency = props.links.data.find((link) => link.name === 'For the agency')!;
 
 describe('share links', () => {
     it('shows what each link shares and how it is protected', () => {
@@ -29,8 +29,21 @@ describe('share links', () => {
         expect(lastVisit(visit)).toEqual({ url: `/share-links/${agency.id}`, method: 'delete', data: {} });
     });
 
+    it('lists active or expired links', async () => {
+        const { user, visit } = renderPage(ShareLinksIndex, { props, shared, url: '/share-links' });
+
+        expect(screen.getByRole('tab', { name: /^All\s*2$/ })).toHaveAttribute('aria-selected', 'true');
+        await user.click(screen.getByRole('tab', { name: /^Expired/ }));
+
+        expect(lastVisit(visit)).toEqual({ url: '/share-links', method: 'get', data: { status: 'expired' } });
+    });
+
     it('says when nothing is shared', () => {
-        renderPage(ShareLinksIndex, { props: { links: [] }, shared, url: '/share-links' });
+        renderPage(ShareLinksIndex, {
+            props: { ...props, links: { ...props.links, data: [] }, counts: { all: 0, active: 0, expired: 0 } },
+            shared,
+            url: '/share-links',
+        });
 
         expect(screen.getByText('Nothing is shared yet')).toBeInTheDocument();
     });
