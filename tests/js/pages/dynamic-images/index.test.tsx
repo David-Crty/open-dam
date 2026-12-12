@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react';
 
-import { fakeHttp, lastRequest, previewLoaded } from '@tests/fake-http';
+import { fakeHttp, lastRequest, debounceElapsed } from '@tests/fake-http';
 import { props, shared } from '@tests/fixtures/DynamicImages/Index/default';
 import { props as disabled, shared as disabledShared } from '@tests/fixtures/DynamicImages/Index/disabled';
 import { renderPage } from '@tests/render-page';
@@ -33,12 +33,12 @@ describe('dynamic image transformation', () => {
     it('reads a file from a saved storage location by default', async () => {
         const request = answer();
         const { user } = render();
-        await previewLoaded();
+        await debounceElapsed();
         expect(request).toHaveBeenCalledTimes(0);
         expect(screen.getByLabelText('Location')).toHaveTextContent(`${website.name} · ${website.description}`);
 
         await user.type(screen.getByLabelText('Path'), 'brand/logo.png');
-        await previewLoaded();
+        await debounceElapsed();
 
         expect(lastRequest(request).json).toEqual({
             source: 'storage',
@@ -49,7 +49,7 @@ describe('dynamic image transformation', () => {
 
         await user.click(screen.getByLabelText('Location'));
         await user.click(screen.getByRole('option', { name: `${archive.name} · ${archive.description}` }));
-        await previewLoaded();
+        await debounceElapsed();
 
         expect(lastRequest(request).json).toEqual(expect.objectContaining({ location_id: archive.id }));
     });
@@ -58,14 +58,14 @@ describe('dynamic image transformation', () => {
         const request = answer();
         const { user } = render();
         await user.click(screen.getByRole('tab', { name: 'S3 bucket' }));
-        await previewLoaded();
+        await debounceElapsed();
         expect(request).toHaveBeenCalledTimes(0);
         expect(screen.getByText('Choose an image to see it transformed.')).toBeInTheDocument();
 
         await user.type(screen.getByLabelText('Bucket'), 'photos');
         await user.type(screen.getByLabelText('Key'), 'summer/beach.jpg');
         await user.type(screen.getByLabelText('Region (optional)'), 'eu-west-1');
-        await previewLoaded();
+        await debounceElapsed();
 
         expect(lastRequest(request)).toEqual({
             method: 'post',
@@ -97,7 +97,7 @@ describe('dynamic image transformation', () => {
         await user.click(screen.getByRole('tab', { name: 'Public URL' }));
         await user.type(screen.getByLabelText('URL'), 'https://example.com/hero.jpg');
         await user.click(screen.getByRole('tab', { name: 'Preset' }));
-        await previewLoaded();
+        await debounceElapsed();
 
         expect(lastRequest(request).json).toEqual({
             source: 'url',
@@ -106,20 +106,24 @@ describe('dynamic image transformation', () => {
         });
     });
 
-    it('reads local files under the source directory', async () => {
+    it('reads local files under the source directory, keeping each source its own path', async () => {
         const request = answer();
         const { user } = render();
+        await user.type(screen.getByLabelText('Path'), 'brand/logo.png');
 
         await user.click(screen.getByRole('tab', { name: 'Local file' }));
+        expect(screen.getByLabelText('Path')).toHaveValue('');
         expect(screen.getByText(props.local_root)).toBeInTheDocument();
         await user.type(screen.getByLabelText('Path'), 'products/shoe.png');
-        await previewLoaded();
+        await debounceElapsed();
 
         expect(lastRequest(request).json).toEqual({
             source: 'local',
             path: 'products/shoe.png',
             transformation: 'c_fill,w_600,h_400,f_auto',
         });
+        await user.click(screen.getByRole('tab', { name: 'Saved storage' }));
+        expect(screen.getByLabelText('Path')).toHaveValue('brand/logo.png');
     });
 
     it('says how to turn the feature on', () => {

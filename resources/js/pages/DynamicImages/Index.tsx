@@ -47,7 +47,8 @@ interface SourceFields {
     region: string;
     endpoint: string;
     url: string;
-    path: string;
+    storage_path: string;
+    local_path: string;
 }
 
 interface FetchUrls extends TransformationUrl {
@@ -64,15 +65,17 @@ const SOURCE_TYPES: { value: SourceType; label: string; icon: LucideIcon }[] = [
 
 /** The fields the server reads for a source type, leaving out empty optional ones. */
 function sourceBody(fields: SourceFields): Record<string, string | number> | null {
-    const { source, location_id, bucket, key, region, endpoint, url, path } = fields;
+    const { source, location_id, bucket, key, region, endpoint, url, storage_path, local_path } = fields;
     const optional = Object.fromEntries(
         Object.entries({ region, endpoint }).filter(([, value]) => value.trim() !== ''),
     );
 
-    if (source === 'storage') return location_id && path ? { source, location_id: Number(location_id), path } : null;
+    if (source === 'storage') {
+        return location_id && storage_path ? { source, location_id: Number(location_id), path: storage_path } : null;
+    }
     if (source === 's3') return bucket && key ? { source, bucket, key, ...optional } : null;
     if (source === 'url') return url ? { source, url } : null;
-    return path ? { source, path } : null;
+    return local_path ? { source, path: local_path } : null;
 }
 
 export default function DynamicImagesIndex({ enabled, allowed, local_root, presets, locations }: Props) {
@@ -133,7 +136,8 @@ function Workbench({ localRoot, presets, locations }: { localRoot: string; prese
         region: '',
         endpoint: '',
         url: '',
-        path: '',
+        storage_path: '',
+        local_path: '',
     });
     const [steps, setSteps] = useState<Step[]>([{ crop: 'fill', width: 600, height: 400, format: 'auto' }]);
     const body = sourceBody(fields);
@@ -194,8 +198,8 @@ function Workbench({ localRoot, presets, locations }: { localRoot: string; prese
                                         id="source-storage-path"
                                         className="font-mono"
                                         placeholder="photos/beach.jpg"
-                                        value={fields.path}
-                                        onChange={set('path')}
+                                        value={fields.storage_path}
+                                        onChange={set('storage_path')}
                                     />
                                 </Field>
                             </SourceTab>
@@ -259,8 +263,8 @@ function Workbench({ localRoot, presets, locations }: { localRoot: string; prese
                                         id="source-path"
                                         className="font-mono"
                                         placeholder="products/shoe.png"
-                                        value={fields.path}
-                                        onChange={set('path')}
+                                        value={fields.local_path}
+                                        onChange={set('local_path')}
                                     />
                                 </Field>
                             </SourceTab>
