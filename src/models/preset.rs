@@ -1,7 +1,9 @@
+use laravel::db::Condition;
 use laravel::model::{Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 
 use crate::models::{Organization, Owned};
+use crate::support::search::contains_pattern;
 
 /// A named transformation, delivered as `t_<name>`.
 #[model]
@@ -23,6 +25,12 @@ impl Preset {
             .order_by(Preset::name)
             .get()
             .await
+    }
+
+    /// Presets whose name, description, or transformation contain `search`, ignoring case.
+    pub fn matching(search: &str) -> Condition {
+        let pattern = contains_pattern(search);
+        Preset::name.like(&pattern) | Preset::description.like(&pattern) | Preset::transformation.like(&pattern)
     }
 
     /// The names of an organization's presets, which is all the transformation editor needs.

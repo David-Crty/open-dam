@@ -13,6 +13,7 @@ import {
 import { type FormEvent, type ReactNode, useState } from 'react';
 
 import PageHeader from '@/components/page-header';
+import SearchInput from '@/components/search-input';
 import AssetThumbnail from '@/components/asset-thumbnail';
 import ConfirmButton from '@/components/confirm-button';
 import CopyButton from '@/components/copy-button';
@@ -44,6 +45,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useTransformationUrl } from '@/hooks/use-transformation-url';
+import { useSearchParam } from '@/hooks/use-search-param';
 import AppLayout from '@/layouts/app-layout';
 import { fileSummary, formatBytes, formatDate, formatDateTime } from '@/lib/format';
 import { fixedFormat, type Step, toTransformationString } from '@/lib/transformations';
@@ -76,6 +78,8 @@ export interface Props {
     shares: Share[];
     /** A page of the asset's URLs through the organization's presets; none for files that can't be transformed. */
     presets: Paginated<PresetLink> | null;
+    /** What the preset links are narrowed to. */
+    preset_search: string | null;
     /** Every preset's name, for the transformation editor. */
     preset_names: string[];
     tree: Folder[];
@@ -90,6 +94,7 @@ export default function AssetShow({
     breadcrumbs,
     shares,
     presets,
+    preset_search,
     preset_names,
     tree,
 }: Props) {
@@ -155,7 +160,13 @@ export default function AssetShow({
                     <DetailsCard asset={asset} tree={tree} canEdit={can?.edit_assets ?? false} />
                 </div>
                 <div className="flex min-w-0 flex-col gap-6">
-                    <LinksCard asset={asset} presets={presets} presetNames={preset_names} shares={shares} />
+                    <LinksCard
+                        asset={asset}
+                        presets={presets}
+                        presetSearch={preset_search}
+                        presetNames={preset_names}
+                        shares={shares}
+                    />
                     <InformationCard
                         asset={asset}
                         metadata={metadata}
@@ -347,11 +358,13 @@ function DetailsCard({ asset, tree, canEdit }: { asset: Asset; tree: Folder[]; c
 function LinksCard({
     asset,
     presets,
+    presetSearch,
     presetNames,
     shares,
 }: {
     asset: Asset;
     presets: Paginated<PresetLink> | null;
+    presetSearch: string | null;
     presetNames: string[];
     shares: Share[];
 }) {
@@ -375,8 +388,16 @@ function LinksCard({
                         url={asset.urls.original}
                     />
                 </LinkGroup>
-                {presets && presets.total > 0 && (
+                {presets && (presets.total > 0 || presetSearch) && (
                     <LinkGroup title="Presets" action={<PresetPager presets={presets} />}>
+                        {(presets.total > PRESETS_PER_PAGE || presetSearch) && (
+                            <PresetSearch asset={asset} initial={presetSearch ?? ''} />
+                        )}
+                        {presets.total === 0 && (
+                            <li className="px-2 py-1.5 text-sm text-muted-foreground">
+                                No preset matches “{presetSearch}”.
+                            </li>
+                        )}
                         {presets.data.map((preset) => (
                             <LinkRow
                                 key={preset.name}
@@ -413,6 +434,32 @@ function LinksCard({
                 )}
             </CardContent>
         </Card>
+    );
+}
+
+const PRESETS_PER_PAGE = 8;
+
+/** Narrows the preset links as you type, reloading only them. */
+function PresetSearch({ asset, initial }: { asset: Asset; initial: string }) {
+    const [search, setSearch] = useSearchParam(initial, (text) =>
+        router.get(`/assets/${asset.id}`, text ? { preset_search: text } : {}, {
+            only: ['presets', 'preset_search'],
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+        }),
+    );
+
+    return (
+        <li className="px-2 pb-1">
+            <SearchInput
+                aria-label="Search presets"
+                placeholder="Search presets"
+                className="[&_input]:h-7 [&_input]:text-xs"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+            />
+        </li>
     );
 }
 

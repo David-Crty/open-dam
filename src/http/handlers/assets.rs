@@ -4,6 +4,7 @@ use laravel::inertia::{self, Page, props};
 use laravel::pagination::Paginator;
 use laravel::prelude::*;
 use laravel::validation::Sometimes;
+use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::actions;
@@ -40,7 +41,17 @@ pub struct AssetChanges {
     folder_id: Sometimes<Option<u64>>,
 }
 
-pub async fn show(user: Authenticated<User>, asset: Asset) -> laravel::Result<Page> {
+#[laravel::query]
+#[derive(Serialize)]
+pub struct PresetSearch {
+    pub preset_search: Option<String>,
+}
+
+pub async fn show(
+    user: Authenticated<User>,
+    asset: Asset,
+    Query(PresetSearch { preset_search }): Query<PresetSearch>,
+) -> laravel::Result<Page> {
     user.authorize(Permission::ViewAssets, &asset).await?;
     laravel::abort_if(asset.deleted_at.is_some(), 404)?;
 
@@ -71,7 +82,7 @@ pub async fn show(user: Authenticated<User>, asset: Asset) -> laravel::Result<Pa
         .collect::<Vec<_>>();
     let visibility = asset.visibility().await?;
     let settings = OrganizationSettings::of(asset.organization_id).await?;
-    let presets = preset_links(&asset, visibility, &settings).await?;
+    let presets = preset_links(&asset, visibility, &settings, preset_search.as_deref()).await?;
     let preset_names = Preset::names_for(asset.organization_id).await?;
     let metadata = asset.metadata.clone();
     let location = asset.location().await?.name;
@@ -88,25 +99,30 @@ pub async fn show(user: Authenticated<User>, asset: Asset) -> laravel::Result<Pa
             breadcrumbs,
             shares,
             presets,
+            preset_search,
             preset_names,
             tree => folder_tree().await?,
         },
     ))
 }
 
-/// A page of the asset's delivery URLs through its organization's presets, signed when they must
-/// be, or none for files that can't be transformed.
+/// A page of the asset's delivery URLs through its organization's presets matching `search`,
+/// signed when they must be, or none for files that can't be transformed.
 async fn preset_links(
     asset: &Asset,
     visibility: Visibility,
     settings: &OrganizationSettings,
+    search: Option<&str>,
 ) -> laravel::Result<Option<Paginator<Value>>> {
     if !asset.is_transformable() {
         return Ok(None);
     }
 
-    let page = Preset::query()
-        .filter(Preset::organization_id.eq(asset.organization_id))
+    let mut query = Preset::query().filter(Preset::organization_id.eq(asset.organization_id));
+    if let Some(search) = search {
+        query = query.filter(Preset::matching(search));
+    }
+    let page = query
         .order_by(Preset::name)
         .paginate(8)
         .page_name("presets")

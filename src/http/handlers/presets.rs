@@ -2,6 +2,7 @@ use laravel::inertia::{self, Page, props};
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::validation::invalid;
+use serde::Serialize;
 
 use crate::actions::derivatives;
 use crate::http::resources::{AssetResource, PresetResource};
@@ -21,15 +22,25 @@ pub struct PresetForm {
     description: Option<String>,
 }
 
-pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {
+#[laravel::query]
+#[derive(Serialize)]
+pub struct PresetFilters {
+    pub q: Option<String>,
+}
+
+pub async fn index(user: Authenticated<User>, Query(filters): Query<PresetFilters>) -> laravel::Result<Page> {
     user.authorize(Permission::ViewAssets, ()).await?;
     let organization_id = Organization::current_id()?;
 
-    let presets = Preset::query()
-        .filter(Preset::organization_id.eq(organization_id))
+    let mut query = Preset::query().filter(Preset::organization_id.eq(organization_id));
+    if let Some(search) = &filters.q {
+        query = query.filter(Preset::matching(search));
+    }
+    let presets = query
         .order_by(Preset::name)
         .paginate(24)
         .await?
+        .with_query_string()
         .map(PresetResource::new);
     let samples = Asset::query()
         .filter(Asset::organization_id.eq(organization_id) & Asset::is_active())
@@ -43,6 +54,7 @@ pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {
         "Presets/Index",
         props! {
             presets,
+            filters,
             samples => AssetResource::many(samples).await?,
         },
     ))

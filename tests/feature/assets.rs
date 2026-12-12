@@ -180,6 +180,25 @@ async fn the_asset_page_pages_through_preset_links(app: Application) -> laravel:
 }
 
 #[laravel::test]
+async fn the_asset_page_searches_its_preset_links(app: Application) -> laravel::Result<()> {
+    let editor = crate::editor().await?;
+    let asset = Asset::factory().create().await?;
+    for name in ["card-400", "card-800", "hero-1600"] {
+        create!(Preset::factory() { name }).await?;
+    }
+
+    app.get(format!("/assets/{}?preset_search=card", asset.id))
+        .acting_as(&editor)
+        .await
+        .assert_inertia()
+        .has_count("presets.data", 2)
+        .equals("preset_search", "card")
+        .has_count("preset_names", 3);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn private_assets_get_preset_links_that_work(app: Application) -> laravel::Result<()> {
     let editor = crate::editor().await?;
     crate::storage().await?;

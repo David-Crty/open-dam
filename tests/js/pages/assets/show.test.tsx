@@ -1,4 +1,4 @@
-import { act, screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 
 import { fakeHttp, lastRequest, settleHttp } from '@tests/fake-http';
 import { props, shared } from '@tests/fixtures/Assets/Show/default';
@@ -143,6 +143,27 @@ describe('asset page', () => {
 
         expect(lastVisit(visit).url).toBe(`/assets/${asset.id}?presets=2`);
         expect(lastVisitOptions(visit)).toEqual(expect.objectContaining({ only: ['presets'], preserveScroll: true }));
+    });
+
+    it('searches the preset links, reloading only them', async () => {
+        const presets = { ...props.presets!, last_page: 2, total: 10, from: 1, to: 8 };
+        const { user, visit } = renderPage(AssetShow, {
+            props: { ...props, presets },
+            shared,
+            url: `/assets/${asset.id}`,
+        });
+        await settleHttp();
+
+        await user.type(screen.getByLabelText('Search presets'), 'hero');
+
+        await waitFor(() =>
+            expect(lastVisit(visit)).toEqual({
+                url: `/assets/${asset.id}`,
+                method: 'get',
+                data: { preset_search: 'hero' },
+            }),
+        );
+        expect(lastVisitOptions(visit)).toEqual(expect.objectContaining({ only: ['presets', 'preset_search'] }));
     });
 
     it('says when the signed links of a private asset expire', async () => {

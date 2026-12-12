@@ -6,9 +6,9 @@ use laravel::validation::Sometimes;
 
 use crate::actions;
 use crate::http::handlers::assets::{normalize_tags, upload_location};
-use crate::http::handlers::library::escape_like;
 use crate::http::resources::{AssetResource, AssetResources};
 use crate::models::{Asset, AssetKind, Folder, Organization, Permission, User};
+use crate::support::search::contains_pattern;
 
 #[laravel::query]
 pub struct AssetFilters {
@@ -65,7 +65,7 @@ pub async fn index(
         query = query.filter(Asset::folder_id.eq(folder_id));
     }
     if let Some(search) = &filters.q {
-        let pattern = format!("%{}%", escape_like(search));
+        let pattern = contains_pattern(search);
         query = query.filter(Asset::title.like(&pattern) | Asset::filename.like(&pattern));
     }
     if let Some(kind) = filters.kind {

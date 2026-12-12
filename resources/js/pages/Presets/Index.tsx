@@ -8,6 +8,7 @@ import ConfirmButton from '@/components/confirm-button';
 import EmptyState from '@/components/empty-state';
 import InputError from '@/components/input-error';
 import PageHeader from '@/components/page-header';
+import SearchInput from '@/components/search-input';
 import { PaginationFooter } from '@/components/pagination';
 import TransformationEditor from '@/components/transformation-editor';
 import TransformationPreview from '@/components/transformation-preview';
@@ -31,6 +32,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useSearchParam } from '@/hooks/use-search-param';
 import { useTransformationUrl } from '@/hooks/use-transformation-url';
 import AppLayout from '@/layouts/app-layout';
 import { type Step, toTransformationString } from '@/lib/transformations';
@@ -41,13 +43,18 @@ type EditablePreset = Preset & { steps: Step[] };
 
 export interface Props {
     presets: Paginated<EditablePreset>;
+    filters: { q: string | null };
     samples: Asset[];
 }
 
-export default function PresetsIndex({ presets, samples }: Props) {
+export default function PresetsIndex({ presets, filters, samples }: Props) {
     const canEdit = usePage<SharedProps>().props.auth?.can.manage_presets ?? false;
     const [sample, setSample] = useState(samples[0]);
     const [editing, setEditing] = useState<EditablePreset | 'new' | null>(null);
+    const [search, setSearch] = useSearchParam(filters.q ?? '', (q) =>
+        router.get('/presets', q ? { q } : {}, { preserveState: true, preserveScroll: true, replace: true }),
+    );
+    const empty = presets.total === 0 && !filters.q;
 
     return (
         <AppLayout title="Presets">
@@ -61,7 +68,7 @@ export default function PresetsIndex({ presets, samples }: Props) {
                 }
                 actions={
                     <>
-                        {sample && samples.length > 1 && presets.total > 0 && (
+                        {sample && samples.length > 1 && !empty && (
                             <SampleSelect samples={samples} value={sample} onChange={setSample} />
                         )}
                         {canEdit && (
@@ -73,23 +80,36 @@ export default function PresetsIndex({ presets, samples }: Props) {
                 }
             />
 
-            {presets.total === 0 ? (
+            {empty ? (
                 <EmptyState icon={SlidersHorizontal}>
                     No presets yet. Create one for each image size your sites use.
                 </EmptyState>
             ) : (
                 <div className="flex flex-col gap-4">
-                    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                        {presets.data.map((preset) => (
-                            <PresetCard
-                                key={preset.id}
-                                preset={preset}
-                                sample={sample}
-                                onEdit={canEdit ? () => setEditing(preset) : undefined}
-                            />
-                        ))}
-                    </div>
-                    <PaginationFooter page={presets} />
+                    <SearchInput
+                        aria-label="Search presets"
+                        placeholder="Search names, descriptions, and parameters"
+                        className="w-full sm:w-80"
+                        value={search}
+                        onChange={(event) => setSearch(event.target.value)}
+                    />
+                    {presets.total === 0 ? (
+                        <EmptyState className="p-8">No preset matches “{filters.q}”.</EmptyState>
+                    ) : (
+                        <>
+                            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                                {presets.data.map((preset) => (
+                                    <PresetCard
+                                        key={preset.id}
+                                        preset={preset}
+                                        sample={sample}
+                                        onEdit={canEdit ? () => setEditing(preset) : undefined}
+                                    />
+                                ))}
+                            </div>
+                            <PaginationFooter page={presets} />
+                        </>
+                    )}
                 </div>
             )}
 

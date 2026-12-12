@@ -1,6 +1,7 @@
-import { Check, ChevronDown, Search, X } from 'lucide-react';
+import { Check, ChevronDown, X } from 'lucide-react';
 import { type FormEvent, type ReactNode, useState } from 'react';
 
+import SearchInput from '@/components/search-input';
 import { Button } from '@/components/ui/button';
 import {
     DropdownMenu,
@@ -9,7 +10,6 @@ import {
     DropdownMenuRadioItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import type { AssetKind, Person } from '@/types';
 
@@ -63,13 +63,11 @@ export default function Filters({
 
     return (
         <div className="flex flex-wrap items-center gap-2">
-            <form onSubmit={submit} className="relative w-full sm:w-72">
-                <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
+            <form onSubmit={submit} className="w-full sm:w-72">
+                <SearchInput
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
                     placeholder="Search titles and file names"
-                    className="pl-8"
                 />
             </form>
             <FilterChip

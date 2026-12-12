@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 
 import { fakeHttp, lastRequest, settleHttp } from '@tests/fake-http';
 import { props, shared } from '@tests/fixtures/Presets/Index/default';
@@ -44,6 +44,26 @@ describe('presets', () => {
             'aria-pressed',
             'true',
         );
+    });
+
+    it('searches presets once typing pauses', async () => {
+        const { user, visit } = await render();
+
+        await user.type(screen.getByLabelText('Search presets'), 'thumb');
+
+        await waitFor(() => expect(lastVisit(visit)).toEqual({ url: '/presets', method: 'get', data: { q: 'thumb' } }));
+        expect(visit).toHaveBeenCalledTimes(1);
+    });
+
+    it('says when no preset matches the search', () => {
+        renderPage(PresetsIndex, {
+            props: { ...props, presets: { ...props.presets, data: [], total: 0 }, filters: { q: 'nothing' } },
+            shared,
+            url: '/presets?q=nothing',
+        });
+
+        expect(screen.getByText('No preset matches “nothing”.')).toBeInTheDocument();
+        expect(screen.getByLabelText('Search presets')).toHaveValue('nothing');
     });
 
     it('creates a preset', async () => {

@@ -105,6 +105,32 @@ async fn the_presets_page_is_paginated(app: Application) -> laravel::Result<()> 
 }
 
 #[laravel::test]
+async fn the_presets_page_searches_names_descriptions_and_parameters(app: Application) -> laravel::Result<()> {
+    let editor = crate::editor().await?;
+    create!(Preset::factory() { name: "card", transformation: "c_fill,w_400,h_300", description: "Product cards" })
+        .await?;
+    create!(Preset::factory() { name: "hero", transformation: "c_fill,w_1600,h_900" }).await?;
+    create!(Preset::factory() { name: "avatar", transformation: "c_fill,w_96,h_96,e_grayscale" }).await?;
+
+    for (search, found) in [("HERO", "hero"), ("product", "card"), ("grayscale", "avatar")] {
+        app.get(format!("/presets?q={search}"))
+            .acting_as(&editor)
+            .await
+            .assert_inertia()
+            .has_count("presets.data", 1)
+            .equals("presets.data.0.name", found)
+            .equals("filters.q", search);
+    }
+    app.get("/presets?q=50%25")
+        .acting_as(&editor)
+        .await
+        .assert_inertia()
+        .has_count("presets.data", 0);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn the_presets_page_lists_presets_and_sample_images(app: Application) -> laravel::Result<()> {
     let editor = crate::editor().await?;
     create!(Preset::factory() {
