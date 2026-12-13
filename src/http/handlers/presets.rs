@@ -2,13 +2,13 @@ use laravel::inertia::{self, Page, props};
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::validation::invalid;
+use open_dam_sdk::Transformation;
 use serde::Serialize;
 
 use crate::actions::derivatives;
 use crate::http::resources::{AssetResource, PresetResource};
 use crate::models::{Asset, Organization, Permission, Preset, User};
 use crate::rules::ValidTransformation;
-use crate::support::transformations::Transformation;
 
 #[laravel::input]
 #[validate(authorize(Permission::ManagePresets))]
@@ -122,6 +122,6 @@ pub async fn destroy(user: Authenticated<User>, preset: Preset) -> laravel::Resu
 mod tests {
     #[test]
     fn preset_names_match_the_delivery_syntax() {
-        assert!(crate::support::transformations::is_preset_name("hero_banner-2x"));
+        assert!(open_dam_sdk::transformation::is_preset_name("hero_banner-2x"));
     }
 }

@@ -8,16 +8,14 @@
 use std::collections::HashMap;
 use std::fmt;
 
-use laravel::errors::Status;
 use serde::ser::SerializeMap;
 use serde::{Serialize, Serializer};
 
 /// The largest width or height any parameter may name, before the configured limit applies.
 const HARD_DIMENSION_LIMIT: u32 = 10_000;
 
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Status)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{0}")]
-#[status(422)]
 pub struct InvalidTransformation(pub String);
 
 fn invalid(message: impl Into<String>) -> InvalidTransformation {
@@ -298,14 +296,6 @@ impl Operations {
 
         Ok(())
     }
-
-    /// The width and height after the device pixel ratio.
-    pub fn scaled_dimensions(&self) -> (Option<u32>, Option<u32>) {
-        let dpr = f64::from(self.dpr.unwrap_or(10)) / 10.0;
-        let scale = |value: u32| ((f64::from(value) * dpr).round() as u32).max(1);
-
-        (self.width.map(scale), self.height.map(scale))
-    }
 }
 
 impl fmt::Display for Operations {
@@ -440,25 +430,6 @@ impl Gravity {
             Gravity::SouthEast => "south_east",
             Gravity::SouthWest => "south_west",
         }
-    }
-
-    /// Where a box of `inner` size sits inside a box of `outer` size.
-    pub fn offset(self, outer: (u32, u32), inner: (u32, u32)) -> (u32, u32) {
-        let free_x = outer.0.saturating_sub(inner.0);
-        let free_y = outer.1.saturating_sub(inner.1);
-
-        let x = match self {
-            Gravity::West | Gravity::NorthWest | Gravity::SouthWest => 0,
-            Gravity::East | Gravity::NorthEast | Gravity::SouthEast => free_x,
-            _ => free_x / 2,
-        };
-        let y = match self {
-            Gravity::North | Gravity::NorthEast | Gravity::NorthWest => 0,
-            Gravity::South | Gravity::SouthEast | Gravity::SouthWest => free_y,
-            _ => free_y / 2,
-        };
-
-        (x, y)
     }
 }
 
@@ -618,13 +589,6 @@ impl Quality {
             _ => Err(invalid(format!(
                 "q_ takes auto or a number from 1 to 100, not \"{value}\"."
             ))),
-        }
-    }
-
-    pub fn value(self) -> u8 {
-        match self {
-            Quality::Auto => 80,
-            Quality::Value(value) => value,
         }
     }
 }
@@ -800,7 +764,6 @@ mod tests {
     fn it_formats_the_device_pixel_ratio() {
         assert_eq!(operations("w_100,dpr_2.0").to_string(), "w_100,dpr_2");
         assert_eq!(operations("w_100,dpr_1.5").to_string(), "w_100,dpr_1.5");
-        assert_eq!(operations("w_100,dpr_1.5").scaled_dimensions(), (Some(150), None));
     }
 
     #[test]
@@ -934,12 +897,5 @@ mod tests {
                 .without_presets()
                 .is_err()
         );
-    }
-
-    #[test]
-    fn gravity_places_boxes_inside_larger_ones() {
-        assert_eq!(Gravity::Center.offset((100, 100), (50, 20)), (25, 40));
-        assert_eq!(Gravity::NorthWest.offset((100, 100), (50, 20)), (0, 0));
-        assert_eq!(Gravity::SouthEast.offset((100, 100), (50, 20)), (50, 80));
     }
 }

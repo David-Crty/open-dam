@@ -1,60 +1,21 @@
-//! Where Dynamic Image Transformation fetches an image from: one of the organization's storage
-//! locations, any S3 bucket the server can read, a public URL, or a file under the local source
-//! directory. A fetch URL carries the source as
-//! base64url JSON, such as `{"organization":1,"type":"s3","bucket":"photos","key":"a/b.jpg"}`.
+//! Reads the sources Dynamic Image Transformation fetches from, described by the SDK's
+//! [`FetchRequest`], while keeping URL sources off the server's own network.
 
 use std::net::{IpAddr, SocketAddr};
 
-use base64::Engine;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use laravel::config::filesystems::{LocalDisk, S3Disk};
 use laravel::errors::Status;
 use laravel::http::client::{self, reqwest};
 use laravel::prelude::*;
 use laravel::storage;
 use laravel::stream::TryStreamExt;
-use serde::{Deserialize, Serialize};
+use open_dam_sdk::fetch::web_url;
+use open_dam_sdk::{FetchRequest, Source};
 
 use crate::models::{InstanceSettings, OrganizationSettings, StorageLocation};
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-pub enum Source {
-    /// A file in one of the organization's storage locations, read with its saved connection.
-    Storage {
-        location: u64,
-        path: String,
-    },
-    S3 {
-        bucket: String,
-        key: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        region: Option<String>,
-        /// For S3-compatible services such as R2, MinIO, or RustFS, reached with path-style URLs.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        endpoint: Option<String>,
-    },
-    Url {
-        url: String,
-    },
-    Local {
-        path: String,
-    },
-}
-
-/// What a fetch URL encodes: the source, and the organization whose storage and presets apply.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct FetchRequest {
-    pub organization: u64,
-    #[serde(flatten)]
-    pub source: Source,
-}
-
 #[derive(Debug, thiserror::Error, Status)]
 pub enum FetchError {
-    #[error("{0}")]
-    #[status(422)]
-    Invalid(&'static str),
     #[error(
         "Only public addresses can be fetched, so localhost and private networks are refused. \
          Use an S3 or local source for those images."
@@ -75,138 +36,68 @@ pub enum FetchError {
     TooLarge(u64),
 }
 
-impl FetchRequest {
-    pub fn encode(&self) -> String {
-        URL_SAFE_NO_PAD.encode(self.to_json())
+/// Checks that a URL source points at a public address, so the page explains a refusal up front
+/// rather than showing a broken image. Fetching checks again, since DNS answers can change.
+pub async fn ensure_reachable(source: &Source) -> laravel::Result<()> {
+    if let Source::Url { url } = source {
+        let url = web_url(url)?;
+        let allow_private = InstanceSettings::current().await?.dynamic_allow_private_urls;
+        public_addresses(&url, allow_private).await?;
     }
 
-    pub fn decode(segment: &str) -> Option<Self> {
-        let json = URL_SAFE_NO_PAD.decode(segment).ok()?;
-        serde_json::from_slice(&json).ok()
-    }
-
-    pub async fn fetch(&self) -> laravel::Result<Vec<u8>> {
-        self.source.fetch(self.organization).await
-    }
-
-    pub fn to_json(&self) -> String {
-        serde_json::to_string(self).expect("a fetch request serializes")
-    }
+    Ok(())
 }
 
-impl Source {
-    /// Checks what can be checked without fetching, so URLs are only signed for sources that could work.
-    pub fn check(&self) -> Result<(), FetchError> {
-        match self {
-            Source::S3 {
-                bucket, key, endpoint, ..
-            } => {
-                let valid_bucket = (3..=63).contains(&bucket.len())
-                    && bucket
-                        .chars()
-                        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '.');
-                if !valid_bucket {
-                    return Err(FetchError::Invalid("That isn't a valid S3 bucket name."));
-                }
-                if key.is_empty() || key.starts_with('/') {
-                    return Err(FetchError::Invalid(
-                        "The key is the object's path, without a leading /.",
-                    ));
-                }
-                if let Some(endpoint) = endpoint {
-                    web_url(endpoint).ok_or(FetchError::Invalid("The endpoint must be an http or https URL."))?;
-                }
-            }
-            Source::Url { url } => {
-                source_url(url)?;
-            }
-            Source::Local { path } | Source::Storage { path, .. } => {
-                let safe = path.split('/').all(|segment| !matches!(segment, "" | "." | ".."));
-                if !safe {
-                    return Err(FetchError::Invalid(
-                        "The path is relative, without empty, \".\", or \"..\" segments.",
-                    ));
-                }
-            }
+/// Reads the source image, up to the upload size limit. A storage location is only read for
+/// the organization it belongs to.
+pub async fn fetch(request: &FetchRequest) -> laravel::Result<Vec<u8>> {
+    let organization = request.organization;
+    request.source.check()?;
+    let instance = InstanceSettings::current().await?;
+    let settings = OrganizationSettings::of(organization).await?;
+    let limit = settings.max_upload_bytes();
+
+    let read = match &request.source {
+        Source::Storage { location, path } => {
+            let location = StorageLocation::query()
+                .filter(StorageLocation::id.eq(*location) & StorageLocation::organization_id.eq(organization))
+                .first()
+                .await?
+                .ok_or(FetchError::Unreadable)?;
+            location.disk()?.get_with_limit(path, limit).await
         }
-
-        Ok(())
-    }
-
-    /// Checks that a URL source points at a public address, so the page explains a refusal up front
-    /// rather than showing a broken image. Fetching checks again, since DNS answers can change.
-    pub async fn ensure_reachable(&self) -> laravel::Result<()> {
-        if let Source::Url { url } = self {
-            let url = source_url(url)?;
-            let allow_private = InstanceSettings::current().await?.dynamic_allow_private_urls;
-            public_addresses(&url, allow_private).await?;
+        Source::S3 {
+            bucket,
+            key,
+            region,
+            endpoint,
+        } => {
+            let mut disk = S3Disk::new(bucket.clone(), region.clone().unwrap_or_else(|| "us-east-1".to_owned()));
+            if let Some(endpoint) = endpoint {
+                disk = disk.endpoint(endpoint.clone()).path_style();
+            }
+            storage::build(disk)?.get_with_limit(key, limit).await
         }
+        Source::Local { path } => {
+            storage::build(LocalDisk::new(instance.dynamic_local_root))?
+                .get_with_limit(path, limit)
+                .await
+        }
+        Source::Url { url } => {
+            return download(url, limit, settings.max_upload_mb, instance.dynamic_allow_private_urls).await;
+        }
+    };
 
-        Ok(())
-    }
-
-    /// The extension the source's name ends with, if any, such as `jpg` for `photos/beach.JPG`.
-    pub fn extension(&self) -> Option<String> {
-        let name = match self {
-            Source::S3 { key, .. } => key.clone(),
-            Source::Url { url } => web_url(url)?.path().rsplit('/').next()?.to_owned(),
-            Source::Local { path } | Source::Storage { path, .. } => path.clone(),
-        };
-        let (_, extension) = name.rsplit_once('.')?;
-
-        Some(extension.to_ascii_lowercase())
-    }
-
-    /// Reads the source image, up to the upload size limit. A storage location is only read for
-    /// the organization it belongs to.
-    pub async fn fetch(&self, organization: u64) -> laravel::Result<Vec<u8>> {
-        self.check()?;
-        let instance = InstanceSettings::current().await?;
-        let settings = OrganizationSettings::of(organization).await?;
-        let limit = settings.max_upload_bytes();
-
-        let read = match self {
-            Source::Storage { location, path } => {
-                let location = StorageLocation::query()
-                    .filter(StorageLocation::id.eq(*location) & StorageLocation::organization_id.eq(organization))
-                    .first()
-                    .await?
-                    .ok_or(FetchError::Unreadable)?;
-                location.disk()?.get_with_limit(path, limit).await
-            }
-            Source::S3 {
-                bucket,
-                key,
-                region,
-                endpoint,
-            } => {
-                let mut disk = S3Disk::new(bucket.clone(), region.clone().unwrap_or_else(|| "us-east-1".to_owned()));
-                if let Some(endpoint) = endpoint {
-                    disk = disk.endpoint(endpoint.clone()).path_style();
-                }
-                storage::build(disk)?.get_with_limit(key, limit).await
-            }
-            Source::Local { path } => {
-                storage::build(LocalDisk::new(instance.dynamic_local_root))?
-                    .get_with_limit(path, limit)
-                    .await
-            }
-            Source::Url { url } => {
-                return download(url, limit, settings.max_upload_mb, instance.dynamic_allow_private_urls).await;
-            }
-        };
-
-        read.map(|bytes| bytes.to_vec()).map_err(|error| {
-            tracing::info!(%error, "a dynamic image source couldn't be read");
-            FetchError::Unreadable.into()
-        })
-    }
+    read.map(|bytes| bytes.to_vec()).map_err(|error| {
+        tracing::info!(%error, "a dynamic image source couldn't be read");
+        FetchError::Unreadable.into()
+    })
 }
 
 /// Downloads a public URL, connecting only to the public addresses it was checked against, in turn,
 /// and never following redirects, so a URL can't reach the server's own network.
 async fn download(raw: &str, limit: u64, limit_mb: u64, allow_private: bool) -> laravel::Result<Vec<u8>> {
-    let url = source_url(raw)?;
+    let url = web_url(raw)?;
     let (domain, addresses) = public_addresses(&url, allow_private).await?;
     let response = client::get(url.as_str())
         .timeout(20.seconds())
@@ -270,15 +161,6 @@ async fn public_addresses(
     Ok((literal.is_none().then_some(host), addresses))
 }
 
-fn source_url(raw: &str) -> Result<reqwest::Url, FetchError> {
-    web_url(raw).ok_or(FetchError::Invalid("The URL must be an http or https address."))
-}
-
-fn web_url(raw: &str) -> Option<reqwest::Url> {
-    let url = reqwest::Url::parse(raw).ok()?;
-    (matches!(url.scheme(), "http" | "https") && url.host().is_some() && url.username().is_empty()).then_some(url)
-}
-
 /// Whether an address is on the public internet, rather than private, loopback, or link-local.
 fn is_public(ip: IpAddr) -> bool {
     match ip {
@@ -311,71 +193,6 @@ fn is_public(ip: IpAddr) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_fetch_request_round_trips_through_its_url_segment() {
-        let request = FetchRequest {
-            organization: 7,
-            source: Source::S3 {
-                bucket: "photos".to_owned(),
-                key: "summer/beach.jpg".to_owned(),
-                region: Some("eu-west-1".to_owned()),
-                endpoint: None,
-            },
-        };
-
-        assert_eq!(
-            request.to_json(),
-            r#"{"organization":7,"type":"s3","bucket":"photos","key":"summer/beach.jpg","region":"eu-west-1"}"#
-        );
-        assert!(!request.encode().contains(['/', '+', '=', '.']));
-        assert_eq!(FetchRequest::decode(&request.encode()), Some(request));
-        assert_eq!(FetchRequest::decode("not base64 json"), None);
-    }
-
-    #[test]
-    fn sources_are_checked_before_urls_are_signed() {
-        let url = |url: &str| Source::Url { url: url.to_owned() };
-        let local = |path: &str| Source::Local { path: path.to_owned() };
-
-        assert!(url("https://example.com/a.jpg").check().is_ok());
-        assert!(url("ftp://example.com/a.jpg").check().is_err());
-        assert!(url("https://user:secret@example.com/a.jpg").check().is_err());
-        assert!(local("products/shoe.png").check().is_ok());
-        let storage = Source::Storage {
-            location: 3,
-            path: "../originals/a.png".to_owned(),
-        };
-        assert!(storage.check().is_err());
-        for path in ["../.env", "/etc/passwd", "a//b.png", "a/./b.png"] {
-            assert!(local(path).check().is_err(), "{path} should be refused");
-        }
-        let s3 = |bucket: &str, key: &str| Source::S3 {
-            bucket: bucket.to_owned(),
-            key: key.to_owned(),
-            region: None,
-            endpoint: None,
-        };
-        assert!(s3("my-bucket", "a.jpg").check().is_ok());
-        assert!(s3("My_Bucket", "a.jpg").check().is_err());
-        assert!(s3("my-bucket", "/a.jpg").check().is_err());
-    }
-
-    #[test]
-    fn the_extension_comes_from_the_name() {
-        let url = Source::Url {
-            url: "https://cdn.example.com/img/Hero.PNG?v=2".to_owned(),
-        };
-
-        assert_eq!(url.extension().as_deref(), Some("png"));
-        assert_eq!(
-            Source::Local {
-                path: "README".to_owned()
-            }
-            .extension(),
-            None
-        );
-    }
 
     #[test]
     fn only_public_addresses_are_fetched() {

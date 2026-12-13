@@ -1,11 +1,10 @@
 use laravel::prelude::*;
+use open_dam_sdk::{FetchRequest, MediaPath, MediaTarget, Transformation};
 
 use crate::actions::derivatives::{self, Delivery};
 use crate::actions::dynamic_images;
 use crate::models::{Asset, InstanceSettings, OrganizationSettings, Visibility};
-use crate::support::delivery::{self, MediaPath, MediaTarget};
-use crate::support::sources::FetchRequest;
-use crate::support::transformations::Transformation;
+use crate::support::delivery;
 
 const PUBLIC_CACHE: &str = "public, max-age=31536000, immutable";
 const PRIVATE_CACHE: &str = "private, max-age=86400";
@@ -57,7 +56,7 @@ pub async fn show(
         }
         MediaTarget::Fetch { source, extension } => {
             laravel::abort_unless(InstanceSettings::current().await?.dynamic_images, 404)?;
-            if !media.is_signed(None) {
+            if !delivery::is_signed(&media, None) {
                 laravel::abort!(401, "Dynamic image URLs must be signed.");
             }
             let request = FetchRequest::decode(source).or_abort(400)?;
@@ -78,7 +77,7 @@ fn check_signature(
     visibility: Visibility,
     settings: &OrganizationSettings,
 ) -> laravel::Result<()> {
-    let signature_valid = media.is_signed(expires);
+    let signature_valid = delivery::is_signed(media, expires);
     if visibility == Visibility::Private && !signature_valid {
         laravel::abort!(404);
     }

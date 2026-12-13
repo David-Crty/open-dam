@@ -1,11 +1,11 @@
 use laravel::model::update;
 use laravel::queue::{Queueable, job};
+use open_dam_sdk::Transformation;
 use serde_json::json;
 
 use crate::actions::derivatives::{self, THUMBNAIL};
 use crate::models::{Asset, InstanceSettings};
 use crate::support::imaging;
-use crate::support::transformations::Transformation;
 
 /// Reads an uploaded image's dimensions, color, and EXIF data, then renders its library thumbnail.
 #[derive(Queueable)]

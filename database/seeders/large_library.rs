@@ -1,9 +1,9 @@
 use laravel::db::{self, Json, seeder};
 use laravel::model::{create, row};
 use laravel::time::{Timestamp, civil};
+use open_dam_sdk::Transformation;
 
 use crate::models::{Asset, Folder, Organization, Preset, ShareLink, User, Visibility};
-use crate::support::transformations::Transformation;
 
 const ASSETS: usize = 50_000;
 const SHARE_LINKS: usize = 2_500;

@@ -1,13 +1,13 @@
 use laravel::prelude::*;
 use laravel::validation::invalid;
+use open_dam_sdk::transformation::{Format, Transformation};
+use open_dam_sdk::{FetchRequest, Source};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::models::{Organization, OrganizationSettings, Permission, StorageLocation, User};
 use crate::rules::ValidTransformation;
-use crate::support::delivery;
-use crate::support::sources::{FetchRequest, Source};
-use crate::support::transformations::{Format, Transformation};
+use crate::support::{delivery, sources};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -81,7 +81,7 @@ pub async fn store(user: Authenticated<User>, Valid(form): Valid<FetchForm>) -> 
         source: form.source(),
     };
     request.source.check()?;
-    request.source.ensure_reachable().await?;
+    sources::ensure_reachable(&request.source).await?;
 
     let extension = transformation.fixed_format().map(Format::name);
     let canonical = transformation.to_string();

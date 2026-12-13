@@ -1,12 +1,13 @@
 use laravel::errors::Status;
 use laravel::model::row;
 use laravel::prelude::*;
+use open_dam_sdk::FetchRequest;
+use open_dam_sdk::transformation::{Format, Transformation};
 use sha2::{Digest, Sha256};
 
 use crate::actions::derivatives::{Delivery, DeliveryError, Plan};
 use crate::models::{DynamicRendition, Organization, OrganizationSettings, StorageLocation};
-use crate::support::sources::FetchRequest;
-use crate::support::transformations::{Format, Transformation};
+use crate::support::sources;
 
 /// A rendition seen within this long isn't marked as used again, to spare a write per request.
 const TOUCH_AFTER_HOURS: i64 = 24;
@@ -28,7 +29,7 @@ pub async fn deliver(
     let source_json = request.to_json();
 
     if transformation.is_empty() && extension.is_none() {
-        let bytes = request.fetch().await?;
+        let bytes = sources::fetch(request).await?;
         let format = image::guess_format(&bytes).map_err(|_| DeliveryError::NotTransformable)?;
         return Ok(Delivery {
             mime_type: format.to_mime_type(),
@@ -53,7 +54,7 @@ pub async fn deliver(
     let location = StorageLocation::default_for(request.organization)
         .await?
         .ok_or(NoStorage)?;
-    let rendition = plan.render(request.fetch().await?).await?;
+    let rendition = plan.render(sources::fetch(request).await?).await?;
     let format = rendition.format.extension();
     let settings = OrganizationSettings::of(request.organization).await?;
     let directory = settings.dynamic_images_path.trim_matches('/');

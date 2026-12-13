@@ -5,6 +5,10 @@ edition = "2024"
 rust-version = "1.99"
 publish = false
 
+[workspace]
+members = ["sdk/rust"]
+default-members = [".", "sdk/rust"]
+
 # Keep `app` as the library name when renaming the package.
 [lib]
 name = "app"
@@ -27,6 +31,7 @@ kamadak-exif = "0.6.2"
 laravel-rust = { version = "0.3", features = ["database-postgres", "redis", "s3", "sqs"] }
 mimalloc = "0.1"
 nix = { version = "0.32.0", default-features = false, features = ["signal"] }
+open-dam-sdk = { path = "sdk/rust" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11.3"

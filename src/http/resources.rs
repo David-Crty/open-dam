@@ -4,12 +4,12 @@
 use std::collections::{BTreeSet, HashMap};
 
 use laravel::time::Timestamp;
+use open_dam_sdk::transformation::{Step, Transformation};
 use serde::Serialize;
 
 use crate::actions::derivatives::THUMBNAIL;
 use crate::models::{Asset, AssetKind, Folder, OrganizationSettings, Preset, ShareLink, Visibility};
 use crate::support::delivery;
-use crate::support::transformations::{Step, Transformation};
 
 /// The transformation for large previews on detail and share pages.
 pub const PREVIEW: &str = "c_limit,w_1600,h_1600,f_auto";

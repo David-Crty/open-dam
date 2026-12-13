@@ -3673,6 +3673,7 @@ dependencies = [
  "laravel-rust",
  "mimalloc",
  "nix",
+ "open-dam-sdk",
  "serde",
  "serde_json",
  "sha2",
@@ -3680,6 +3681,19 @@ dependencies = [
  "thiserror",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "open-dam-sdk"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "hmac",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "url",
 ]
 
 [[package]]

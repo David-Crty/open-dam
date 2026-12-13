@@ -3,12 +3,12 @@ use std::io::Cursor;
 use app::actions::dynamic_images;
 use app::models::{DynamicRendition, InstanceSettings, Organization, Preset, StorageLocation};
 use app::support::delivery;
-use app::support::sources::{FetchRequest, Source};
 use laravel::config::filesystems::LocalDisk;
 use laravel::http::client;
 use laravel::model::{create, update};
 use laravel::storage;
 use laravel::testing::prelude::*;
+use open_dam_sdk::{FetchRequest, Source};
 use serde_json::Value;
 
 /// Turns Dynamic Image Transformation on for the server and the default organization, reading local
@@ -362,16 +362,27 @@ async fn sources_are_checked_before_urls_are_signed(app: Application) -> laravel
         .json(json!({ "source": "s3", "key": "a.png" }))
         .await
         .assert_invalid(&["bucket"]);
-    for body in [
-        json!({ "source": "local", "path": "../.env" }),
-        json!({ "source": "s3", "bucket": "Not_A_Bucket", "key": "a.png" }),
-        json!({ "source": "url", "url": "ftp://example.com/a.png" }),
+    app.post("/dynamic-images/urls")
+        .acting_as(&editor)
+        .json(json!({ "source": "url", "url": "ftp://example.com/a.png" }))
+        .await
+        .assert_invalid(&["url"]);
+    for (body, message) in [
+        (
+            json!({ "source": "local", "path": "../.env" }),
+            "The path is relative, without empty, \".\", or \"..\" segments.",
+        ),
+        (
+            json!({ "source": "s3", "bucket": "Not_A_Bucket", "key": "a.png" }),
+            "That isn't a valid S3 bucket name.",
+        ),
     ] {
         app.post("/dynamic-images/urls")
             .acting_as(&editor)
             .json(body)
             .await
-            .assert_unprocessable();
+            .assert_unprocessable()
+            .assert_json_path("message", message);
     }
 
     let response = app

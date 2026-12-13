@@ -1,8 +1,7 @@
 //! Validation rules shared by several forms.
 
 use laravel::validation::{Field, RuleError, ValidationRule};
-
-use crate::support::transformations::Transformation;
+use open_dam_sdk::Transformation;
 
 /// Accepts a transformation string, such as `c_fill,w_400/e_grayscale`, with the parser's own message.
 pub struct ValidTransformation {

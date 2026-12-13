@@ -4,12 +4,12 @@ use std::sync::LazyLock;
 use laravel::errors::Status;
 use laravel::model::row;
 use laravel::storage::Disk;
+use open_dam_sdk::transformation::{self, Format, InvalidTransformation, Operations, Quality, Transformation};
 use sha2::{Digest, Sha256};
 use tokio::sync::Semaphore;
 
 use crate::models::{Asset, Derivative, InstanceSettings, Preset};
 use crate::support::imaging::{self, FormatChoice, OutputFormat};
-use crate::support::transformations::{self, Format, InvalidTransformation, Operations, Transformation};
 
 /// The transformation the library shows in its grid, generated eagerly after uploads.
 pub const THUMBNAIL: &str = "c_fill,w_400,h_400,f_auto";
@@ -62,7 +62,7 @@ impl Plan {
     ) -> laravel::Result<Self> {
         let presets = presets_for(organization_id, transformation).await?;
         let chain = transformation.resolve(&presets).map_err(DeliveryError::from)?;
-        let (format, quality) = transformations::output_settings(&chain);
+        let (format, quality) = transformation::output_settings(&chain);
         let format = format
             .or_else(|| Format::parse(extension).ok())
             .ok_or_else(|| InvalidTransformation(format!("\"{extension}\" isn't a format images can be delivered as.")))
@@ -80,7 +80,10 @@ impl Plan {
         Ok(Self {
             chain,
             choice,
-            quality: quality.map_or(80, |quality| quality.value()),
+            quality: match quality {
+                Some(Quality::Value(value)) => value,
+                Some(Quality::Auto) | None => 80,
+            },
             canonical,
             key,
         })

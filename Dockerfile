@@ -3,6 +3,7 @@ FROM rust:1.100-trixie AS backend-build
 WORKDIR /app
 COPY Cargo.toml Cargo.lock build.rs rustfmt.toml ./
 COPY .cargo .cargo
+COPY sdk/rust sdk/rust
 COPY src src
 COPY database database
 COPY resources/sample-library resources/sample-library

@@ -1,8 +1,8 @@
 use laravel::prelude::*;
+use open_dam_sdk::Transformation;
 use serde_json::{Value, json};
 
 use crate::rules::ValidTransformation;
-use crate::support::transformations::Transformation;
 
 #[laravel::input]
 #[validate(authenticated)]

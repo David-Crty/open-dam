@@ -1,5 +1,6 @@
 use laravel::foundation::ApplicationBuilder;
 use laravel::{Application, inertia, model};
+use open_dam_sdk::{InvalidSource, InvalidTransformation};
 
 use crate::http::middleware::{HandleInertiaRequests, ensure_installed, set_current_organization};
 use crate::models::{Role, User};
@@ -27,6 +28,9 @@ pub fn configure() -> ApplicationBuilder {
                 .routes(routes::media::routes)
                 .channels(routes::channels::routes)
                 .health("/up");
+        })
+        .with_errors(|errors, _| {
+            errors.status::<InvalidTransformation>(422).status::<InvalidSource>(422);
         })
         .with_middleware(|middleware, _| {
             middleware.web(|web| {

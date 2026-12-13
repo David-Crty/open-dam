@@ -8,9 +8,8 @@ use image::codecs::avif::AvifEncoder;
 use image::codecs::jpeg::JpegEncoder;
 use image::imageops::FilterType;
 use image::{DynamicImage, GenericImageView, ImageDecoder, ImageFormat, ImageReader, Limits, Rgba, RgbaImage};
+use open_dam_sdk::transformation::{Angle, Crop, Effect, Format, Gravity, Operations, Rgb};
 use serde_json::{Map, Value, json};
-
-use crate::support::transformations::{Angle, Crop, Effect, Format, Gravity, Operations, Rgb};
 
 /// Larger sources are rejected rather than decoded, to bound memory per request.
 const MAX_SOURCE_DIMENSION: u32 = 20_000;
@@ -212,7 +211,7 @@ fn apply(image: DynamicImage, operations: &Operations, max_dimension: u32) -> Re
 
 /// The box an operation targets, filling in a missing side from the aspect ratio or the image.
 fn target_size(image: &DynamicImage, operations: &Operations) -> (Option<u32>, Option<u32>) {
-    let (width, height) = operations.scaled_dimensions();
+    let (width, height) = scaled_dimensions(operations);
     let Some(ratio) = operations.aspect_ratio else {
         return (width, height);
     };
@@ -233,6 +232,35 @@ fn target_size(image: &DynamicImage, operations: &Operations) -> (Option<u32>, O
     }
 }
 
+/// The width and height after the device pixel ratio.
+fn scaled_dimensions(operations: &Operations) -> (Option<u32>, Option<u32>) {
+    let dpr = f64::from(operations.dpr.unwrap_or(10)) / 10.0;
+
+    (
+        operations.width.map(|width| scale(width, dpr)),
+        operations.height.map(|height| scale(height, dpr)),
+    )
+}
+
+/// Where a box of `inner` size sits inside a box of `outer` size.
+fn offset(gravity: Gravity, outer: (u32, u32), inner: (u32, u32)) -> (u32, u32) {
+    let free_x = outer.0.saturating_sub(inner.0);
+    let free_y = outer.1.saturating_sub(inner.1);
+
+    let x = match gravity {
+        Gravity::West | Gravity::NorthWest | Gravity::SouthWest => 0,
+        Gravity::East | Gravity::NorthEast | Gravity::SouthEast => free_x,
+        _ => free_x / 2,
+    };
+    let y = match gravity {
+        Gravity::North | Gravity::NorthEast | Gravity::NorthWest => 0,
+        Gravity::South | Gravity::SouthEast | Gravity::SouthWest => free_y,
+        _ => free_y / 2,
+    };
+
+    (x, y)
+}
+
 fn scale(value: u32, factor: f64) -> u32 {
     ((f64::from(value) * factor).round() as u32).max(1)
 }
@@ -251,7 +279,7 @@ fn resize(
         let width = width.unwrap_or(image_w).min(image_w);
         let height = height.unwrap_or(image_h).min(image_h);
         let (x, y) = match (operations.x, operations.y) {
-            (None, None) => gravity.offset((image_w, image_h), (width, height)),
+            (None, None) => offset(gravity, (image_w, image_h), (width, height)),
             (x, y) => (
                 x.unwrap_or(0).min(image_w - width),
                 y.unwrap_or(0).min(image_h - height),
@@ -276,7 +304,7 @@ fn resize(
                 scale(image_h, factor).max(height),
                 filter,
             );
-            let (x, y) = gravity.offset(covered.dimensions(), (width, height));
+            let (x, y) = offset(gravity, covered.dimensions(), (width, height));
             covered.crop_imm(x, y, width, height)
         }
         Crop::Pad => {
@@ -287,7 +315,7 @@ fn resize(
                 None => Rgba([255, 255, 255, 255]),
             };
             let mut canvas = RgbaImage::from_pixel(width, height, background);
-            let (x, y) = gravity.offset((width, height), fitted.dimensions());
+            let (x, y) = offset(gravity, (width, height), fitted.dimensions());
             image::imageops::overlay(&mut canvas, &fitted.to_rgba8(), i64::from(x), i64::from(y));
             DynamicImage::ImageRgba8(canvas)
         }
@@ -449,7 +477,7 @@ fn coordinate(exif: &exif::Exif, tag: exif::Tag, reference: exif::Tag, negative:
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::support::transformations::{Step, Transformation};
+    use open_dam_sdk::transformation::{Step, Transformation};
 
     fn png(width: u32, height: u32, color: [u8; 4]) -> Vec<u8> {
         let image = DynamicImage::ImageRgba8(RgbaImage::from_pixel(width, height, Rgba(color)));
@@ -470,6 +498,19 @@ mod tests {
 
     fn render_png(source: &[u8], input: &str) -> Rendition {
         render(source, &chain(input), FormatChoice::Fixed(OutputFormat::Png), 80, 5000).unwrap()
+    }
+
+    #[test]
+    fn the_device_pixel_ratio_scales_dimensions() {
+        assert_eq!(scaled_dimensions(&chain("w_100,dpr_1.5")[0]), (Some(150), None));
+        assert_eq!(scaled_dimensions(&chain("h_40")[0]), (None, Some(40)));
+    }
+
+    #[test]
+    fn gravity_places_boxes_inside_larger_ones() {
+        assert_eq!(offset(Gravity::Center, (100, 100), (50, 20)), (25, 40));
+        assert_eq!(offset(Gravity::NorthWest, (100, 100), (50, 20)), (0, 0));
+        assert_eq!(offset(Gravity::SouthEast, (100, 100), (50, 20)), (50, 80));
     }
 
     #[test]
