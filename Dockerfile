@@ -19,6 +19,7 @@ FROM node:24-trixie-slim AS frontend-build
 
 WORKDIR /app
 COPY package.json package-lock.json ./
+COPY sdk/js sdk/js
 RUN npm ci
 
 COPY vite.config.ts tsconfig.json ./

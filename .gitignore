@@ -11,7 +11,7 @@
 /.vite
 /.vscode
 /.zed
-/node_modules
+node_modules/
 /public/build
 /public/hot
 /storage/framework/sessions/

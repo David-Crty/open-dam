@@ -36,7 +36,7 @@ changes, so a worktree runs its own instance beside it. From the worktree root:
   then seed it as above. It lives in the compose Postgres next to the main checkout's `open_dam`, so
   clean up with `dropdb`, never by removing the container or its volume.
 - Run `./target/debug/open-dam` and `./target/debug/open-dam queue:work` after `cargo build`, and
-  restart them after Rust changes (no nodemon). Run Vite with `npx vp dev --port 5180 --strictPort`;
+  restart them after Rust changes (no nodemon). Run Vite with `npx vp -C . dev --port 5180 --strictPort`;
   it writes the worktree's `public/hot`, which the worktree's server reads.
 - Both instances run `target/debug/open-dam`, so stop the worktree's by working directory
   (`readlink /proc/<pid>/cwd`), never by name.

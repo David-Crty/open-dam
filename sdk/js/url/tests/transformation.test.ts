@@ -1,4 +1,6 @@
-import { fixedFormat, toTransformationString } from '@/lib/transformations';
+import { describe, expect, it } from 'vitest';
+
+import { fixedFormat, toTransformationString } from '../src';
 
 describe('toTransformationString', () => {
     it('is empty without steps or parameters', () => {

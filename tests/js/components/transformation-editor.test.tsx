@@ -1,10 +1,10 @@
+import { type Step, toTransformationString } from '@open-dam/url';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 
 import { fakeHttp, lastRequest } from '@tests/fake-http';
 import TransformationEditor from '@/components/transformation-editor';
-import { type Step, toTransformationString } from '@/lib/transformations';
 
 function Harness({ initial, presets, error }: { initial: Step[]; presets?: string[]; error?: string }) {
     const [steps, setSteps] = useState(initial);

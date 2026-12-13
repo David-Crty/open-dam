@@ -1,4 +1,5 @@
 import { router, useForm, usePage } from '@inertiajs/react';
+import { type Step, toTransformationString } from '@open-dam/url';
 import { MoreVertical, Pencil, Plus, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 
@@ -35,7 +36,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useSearchParam } from '@/hooks/use-search-param';
 import { useTransformationUrl } from '@/hooks/use-transformation-url';
 import AppLayout from '@/layouts/app-layout';
-import { type Step, toTransformationString } from '@/lib/transformations';
 import { cn } from '@/lib/utils';
 import type { Asset, Paginated, Preset, SharedProps } from '@/types';
 

@@ -1,4 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
+import { type Step, toTransformationString } from '@open-dam/url';
 import { ChevronRight, Cloud, Database, Globe, HardDrive, ImageIcon, type LucideIcon, Power } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 
@@ -15,7 +16,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { type TransformationUrl, useTransformationUrl } from '@/hooks/use-transformation-url';
 import AppLayout from '@/layouts/app-layout';
-import { type Step, toTransformationString } from '@/lib/transformations';
 import type { SharedProps } from '@/types';
 
 interface Location {

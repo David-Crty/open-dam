@@ -1,0 +1,12 @@
+{
+    "name": "@open-dam/url",
+    "version": "0.1.0",
+    "description": "Builds Open DAM delivery URLs and writes the transformations they carry.",
+    "license": "MIT",
+    "type": "module",
+    "exports": "./src/index.ts",
+    "scripts": {
+        "test": "vitest run",
+        "types:check": "tsc --noEmit"
+    }
+}
