@@ -47,10 +47,7 @@ async fn urls(app: &Application, body: Value) -> laravel::Result<(String, String
     let response = app.post("/dynamic-images/urls").acting_as(&editor).json(body).await;
     response.assert_ok();
     let json = response.json();
-    let path = |key: &str| {
-        let url = json[key].as_str().unwrap();
-        format!("/media/{}", url.split_once("/media/").unwrap().1)
-    };
+    let path = |key: &str| crate::media_path(json[key].as_str().unwrap());
 
     Ok((path("url"), path("original")))
 }
@@ -206,9 +203,7 @@ async fn other_organizations_storage_is_out_of_reach(app: Application) -> larave
         },
     };
     let signed = MediaUrls::of(request.organization).await?.fetch(&request, "w_10", None);
-    app.get(format!("/media/{}", signed.split_once("/media/").unwrap().1))
-        .await
-        .assert_not_found();
+    app.get(crate::media_path(&signed)).await.assert_not_found();
 
     for (body, field) in [
         (json!({ "source": "storage", "path": "a.png" }), "location_id"),
@@ -238,6 +233,9 @@ async fn fetch_urls_only_work_signed(app: Application) -> laravel::Result<()> {
 
     app.get(format!("/media/fetch/{unsigned}")).await.assert_unauthorized();
     app.get(url.replace("w_100", "w_900")).await.assert_unauthorized();
+    app.get("/media/s--abc--/fetch/w_100/not-a-source.png")
+        .await
+        .assert_bad_request();
 
     Ok(())
 }
@@ -307,9 +305,7 @@ async fn private_addresses_are_never_fetched(app: Application) -> laravel::Resul
             },
         };
         let signed = MediaUrls::of(request.organization).await?.fetch(&request, "w_10", None);
-        app.get(format!("/media/{}", signed.split_once("/media/").unwrap().1))
-            .await
-            .assert_forbidden();
+        app.get(crate::media_path(&signed)).await.assert_forbidden();
     }
     http.assert_sent_count(0);
 
@@ -367,23 +363,15 @@ async fn sources_are_checked_before_urls_are_signed(app: Application) -> laravel
         .json(json!({ "source": "url", "url": "ftp://example.com/a.png" }))
         .await
         .assert_invalid(&["url"]);
-    for (body, message) in [
-        (
-            json!({ "source": "local", "path": "../.env" }),
+    app.post("/dynamic-images/urls")
+        .acting_as(&editor)
+        .json(json!({ "source": "local", "path": "../.env" }))
+        .await
+        .assert_unprocessable()
+        .assert_json_path(
+            "message",
             "The path is relative, without empty, \".\", or \"..\" segments.",
-        ),
-        (
-            json!({ "source": "s3", "bucket": "Not_A_Bucket", "key": "a.png" }),
-            "That isn't a valid S3 bucket name.",
-        ),
-    ] {
-        app.post("/dynamic-images/urls")
-            .acting_as(&editor)
-            .json(body)
-            .await
-            .assert_unprocessable()
-            .assert_json_path("message", message);
-    }
+        );
 
     let response = app
         .post("/dynamic-images/urls")

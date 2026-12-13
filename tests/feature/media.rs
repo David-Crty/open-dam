@@ -4,11 +4,6 @@ use laravel::model::create;
 use laravel::testing::prelude::*;
 use open_dam_sdk::OpenDam;
 
-/// The path of a delivery URL, to request it from the test app.
-fn media_path(url: &str) -> String {
-    format!("/media/{}", url.split_once("/media/").unwrap().1)
-}
-
 /// Reads the newest rendition of an asset back from storage.
 async fn latest_rendition(asset: &Asset) -> laravel::Result<image::DynamicImage> {
     let derivative = Derivative::query()
@@ -172,7 +167,7 @@ async fn private_assets_need_a_signed_url(app: Application) -> laravel::Result<(
     let signed = MediaUrls::of(asset.organization_id)
         .await?
         .asset(&asset.public_id, "png", "w_10", visibility);
-    let path = media_path(&signed);
+    let path = crate::media_path(&signed);
     app.get(&path)
         .await
         .assert_ok()
@@ -194,7 +189,7 @@ async fn signed_urls_expire(app: Application) -> laravel::Result<()> {
         MediaUrls::of(asset.organization_id)
             .await?
             .asset(&asset.public_id, "png", "", asset.visibility().await?);
-    let path = media_path(&signed);
+    let path = crate::media_path(&signed);
 
     app.travel(3.days());
 
@@ -245,7 +240,7 @@ async fn signed_mode_requires_signatures_except_for_presets(app: Application) ->
         let url = OpenDam::new("https://dam.example.com")
             .with_secret(secret)
             .signed_image_url(&asset.public_id, "png", "w_30", None);
-        media_path(&url)
+        crate::media_path(&url)
     };
     let ours = Organization::find_or_fail(Organization::DEFAULT_ID).await?;
     let theirs = Organization::factory().create().await?;

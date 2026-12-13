@@ -24,7 +24,9 @@ The main checkout often has `make dev` running (server on :8000, Vite on 5173) a
 changes, so a worktree runs its own instance beside it. From the worktree root:
 
 - `cp -r --reflink=always ../../../target ./target` reuses the compiled dependencies instantly on
-  btrfs, and `ln -s ../../../node_modules node_modules` skips `npm install`.
+  btrfs, and `ln -s ../../../node_modules node_modules` skips `npm install`. Through the link,
+  `@open-dam/*` resolve to the main checkout's `sdk/js`, so to change the SDKs, copy `node_modules` like
+  `target` instead (its workspace links are relative).
 - Copy the main checkout's `.env`, then set `APP_URL=http://localhost:8010`, `SERVER_PORT=8010`
   (the server ignores `PORT`), a database of its own in `DATABASE_URL`, and
   `SESSION_COOKIE=open_dam_worktree_session`. Cookies are scoped to the host, not the port, so two
@@ -47,4 +49,4 @@ changes, so a worktree runs its own instance beside it. From the worktree root:
 - Before removing the worktree, drop its database
   (`docker exec open-dam-postgres-1 dropdb -U open_dam open_dam_<name>`), remove its bucket
   (`docker compose run --rm --entrypoint aws s3-bucket --endpoint-url http://s3:9000 s3 rb s3://open-dam-<name> --force`),
-  and `unlink node_modules`.
+  and `unlink node_modules` (unless it's a copy).

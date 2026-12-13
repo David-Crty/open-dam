@@ -43,8 +43,7 @@ export default function CopyButton({
     );
 }
 
-/** A read-only field with a copy button, for URLs and keys. */
-/** Shows a value to copy, or only its last characters when `masked`, as for a secret. */
+/** A read-only field with a copy button, for URLs and keys. A `masked` value, such as a secret, shows only its last characters. */
 export function CopyField({ value, masked = false }: { value: string; masked?: boolean }) {
     return (
         <div className="flex items-center gap-2">

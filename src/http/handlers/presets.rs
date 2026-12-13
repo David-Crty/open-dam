@@ -117,11 +117,3 @@ pub async fn destroy(user: Authenticated<User>, preset: Preset) -> laravel::Resu
 
     Ok(Redirect::back())
 }
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn preset_names_match_the_delivery_syntax() {
-        assert!(open_dam_sdk::transformation::is_preset_name("hero_banner-2x"));
-    }
-}

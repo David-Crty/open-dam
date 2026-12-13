@@ -14,9 +14,7 @@ default-members = [".", "sdk/rust"]
 name = "app"
 
 [dependencies]
-base64 = "0.23.1"
 hex = "0.4.3"
-hmac = "0.13.0"
 image = { version = "0.25.10", default-features = false, features = [
     "jpeg",
     "png",

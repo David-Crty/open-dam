@@ -84,7 +84,8 @@ uploaded files. To serve it from another address, set `APP_URL` (for example
 /media/w_800/e_grayscale/summer-hero-x7k2p9q1.avif
 ```
 
-Components separated by `/` are applied in order. The URL's extension picks the output format.
+Components separated by `/` are applied in order. The URL's extension picks the output format. The
+[SDKs](sdk/README.md) build these URLs in Rust, TypeScript, and React.
 
 | Parameter | Meaning |
 | --- | --- |
@@ -187,8 +188,7 @@ the `ENABLE_*` processes). Everything else is set in the app and saved in the da
 
 Each organization also has a **signing secret**, generated with it and shown masked under
 **Settings → General**. Signed URLs carry an HMAC under it, so a server that holds it can sign its own
-URLs, with the Rust SDK in `sdk/rust` for example. Regenerating it breaks every URL signed with the old
-one.
+URLs with an [SDK](sdk/README.md). Regenerating it breaks every URL signed with the old one.
 
 Invitation emails go through the configured mailer (`MAIL_MAILER`, `log` by default). The invitation
 link is always shown to the admin as well, so email is optional.

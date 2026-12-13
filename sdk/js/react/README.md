@@ -2,7 +2,8 @@
 
 `OpenDamImage`, a React image component for Open DAM: it offers the browser the sizes it needs in a
 `srcset`, loads lazily behind a color or a blurred preview, then fades in. It's small on purpose, so
-it also reads as an example for your own component; the URLs come from `@open-dam/url`.
+it also reads as an example for your own component; the URLs come from `@open-dam/url`. See
+[the SDKs' README](../../README.md) for how the packages fit together, and how to run the tests.
 
 Set the instance once, where the app starts:
 
@@ -32,8 +33,8 @@ import { OpenDamImage } from '@open-dam/react';
 />
 ```
 
-A browser can't sign URLs, so private assets, and transformations when the organization requires
-signed ones, take the URL a server built instead. Everything else works the same:
+A browser can't sign URLs, so an asset that needs a signature takes the URL a server signed instead.
+Everything else works the same:
 
 ```tsx
 <OpenDamImage src={asset.urls.preview} width={asset.width} height={asset.height} background={asset.dominant_color} alt={asset.title} />
@@ -55,5 +56,3 @@ loader only show when the image has a size before it arrives, from `width` and `
 its class.
 
 `getOpenDam()` gives the configured `@open-dam/url` client, to build URLs in components of your own.
-
-Run its tests with `npm test -w @open-dam/react`.

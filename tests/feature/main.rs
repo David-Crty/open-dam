@@ -72,6 +72,11 @@ pub async fn storage() -> laravel::Result<StorageLocation> {
     StorageLocation::factory().create().await
 }
 
+/// The path of a delivery URL, to request it from the test app.
+pub fn media_path(url: &str) -> String {
+    format!("/media/{}", url.split_once("/media/").unwrap().1)
+}
+
 /// Uploads a generated PNG through the library, as the browser does.
 pub async fn upload(app: &Application, user: &User, folder: Option<&Folder>) -> laravel::Result<Asset> {
     let mut request = app

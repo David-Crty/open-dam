@@ -14,13 +14,9 @@ export class OpenDam {
         this.url = url.replace(/\/+$/, '');
     }
 
-    /**
-     * The URL of an asset, transformed by a transformation string or a chain of steps. Public assets
-     * need no signature as they are or through presets only, nor with any transformation unless their
-     * organization requires signed transformations.
-     */
+    /** The URL of an asset, transformed by a transformation string or a chain of steps. */
     imageUrl(publicId: string, extension: string, transformation: string | Step[] = ''): string {
-        const chain = typeof transformation === 'string' ? transformation : toTransformationString(transformation);
+        const chain = chainOf(transformation);
         const file = `${publicId}.${extension}`;
 
         return `${this.url}/media/${chain ? `${chain}/${file}` : file}`;
@@ -31,7 +27,7 @@ export class OpenDam {
      * and in the format the browser prefers unless the transformation fixes one.
      */
     resizedUrl(publicId: string, extension: string, transformation: string | Step[], width: number): string {
-        const chain = typeof transformation === 'string' ? transformation : toTransformationString(transformation);
+        const chain = chainOf(transformation);
         const fixesFormat = /(^|[,/])f_(?!auto)/.test(chain);
         const resize = toComponent({ crop: 'limit', width, format: fixesFormat ? undefined : 'auto' });
 
@@ -44,4 +40,8 @@ export class OpenDam {
             .map((width) => `${this.resizedUrl(publicId, extension, transformation, width)} ${width}w`)
             .join(', ');
     }
+}
+
+function chainOf(transformation: string | Step[]): string {
+    return typeof transformation === 'string' ? transformation : toTransformationString(transformation);
 }

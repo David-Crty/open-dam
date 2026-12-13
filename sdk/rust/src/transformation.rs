@@ -22,8 +22,8 @@ fn invalid(message: impl Into<String>) -> InvalidTransformation {
     InvalidTransformation(message.into())
 }
 
-/// Serializes as its canonical string. Its [`Step`]s serialize as objects, the shape the
-/// transformation editor works with.
+/// Serializes as its canonical string. Its [`Step`]s serialize as objects, the shape `@open-dam/url`
+/// and the cases in `sdk/spec/transformations.json` use.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Transformation {
     pub steps: Vec<Step>,
@@ -700,80 +700,31 @@ pub fn output_settings(operations: &[Operations]) -> (Option<Format>, Option<Qua
 mod tests {
     use super::*;
 
-    fn operations(input: &str) -> Operations {
-        match Transformation::parse(input).unwrap().steps.remove(0) {
-            Step::Operations(operations) => operations,
-            Step::Preset(name) => panic!("expected operations, got preset {name}"),
+    #[test]
+    fn equivalent_transformations_share_one_canonical_form() {
+        for (input, canonical) in [
+            ("h_300,c_fill,w_400", "c_fill,w_400,h_300"),
+            ("/w_10//e_grayscale/", "w_10/e_grayscale"),
+            ("ar_4:2", "ar_2:1"),
+            ("ar_1.5", "ar_3:2"),
+            ("dpr_2.0", "dpr_2"),
+            ("a_-90", "a_270"),
+            ("e_blur,e_brightness", "e_blur:100,e_brightness:20"),
+            ("b_rgb:FF8800", "b_rgb:ff8800"),
+            ("b_white", "b_rgb:ffffff"),
+            ("f_jpeg", "f_jpg"),
+        ] {
+            assert_eq!(Transformation::parse(input).unwrap().to_string(), canonical, "{input}");
         }
     }
 
     #[test]
-    fn it_parses_a_resize_with_crop_and_gravity() {
-        let parsed = operations("w_400,h_300,c_fill,g_north_east");
+    fn presets_are_told_apart_from_operations() {
+        let mixed = Transformation::parse("w_200/t_hero_banner-2x").unwrap();
 
-        assert_eq!(parsed.width, Some(400));
-        assert_eq!(parsed.height, Some(300));
-        assert_eq!(parsed.crop, Some(Crop::Fill));
-        assert_eq!(parsed.gravity, Some(Gravity::NorthEast));
-    }
-
-    #[test]
-    fn equivalent_transformations_share_one_canonical_form() {
-        let first = Transformation::parse("w_400,h_300,c_fill").unwrap();
-        let second = Transformation::parse("c_fill,h_300,w_400").unwrap();
-
-        assert_eq!(first.to_string(), "c_fill,w_400,h_300");
-        assert_eq!(first.to_string(), second.to_string());
-    }
-
-    #[test]
-    fn chained_components_keep_their_order() {
-        let parsed = Transformation::parse("w_200/e_grayscale/t_thumb").unwrap();
-
-        assert_eq!(parsed.steps.len(), 3);
-        assert_eq!(parsed.to_string(), "w_200/e_grayscale/t_thumb");
-        assert!(!parsed.is_presets_only());
-        assert_eq!(parsed.preset_names(), ["thumb"]);
-    }
-
-    #[test]
-    fn it_parses_effects_with_and_without_arguments() {
-        let parsed = operations("e_blur:300,e_grayscale,e_brightness:-20");
-
-        assert_eq!(
-            parsed.effects,
-            [Effect::Blur(300), Effect::Grayscale, Effect::Brightness(-20)]
-        );
-        assert_eq!(parsed.to_string(), "e_blur:300,e_grayscale,e_brightness:-20");
-    }
-
-    #[test]
-    fn it_reduces_aspect_ratios() {
-        assert_eq!(
-            operations("ar_16:9").aspect_ratio,
-            Some(AspectRatio { width: 16, height: 9 })
-        );
-        assert_eq!(
-            operations("ar_1.5").aspect_ratio,
-            Some(AspectRatio { width: 3, height: 2 })
-        );
-        assert_eq!(operations("ar_4:2").to_string(), "ar_2:1");
-    }
-
-    #[test]
-    fn it_formats_the_device_pixel_ratio() {
-        assert_eq!(operations("w_100,dpr_2.0").to_string(), "w_100,dpr_2");
-        assert_eq!(operations("w_100,dpr_1.5").to_string(), "w_100,dpr_1.5");
-    }
-
-    #[test]
-    fn it_parses_backgrounds_quality_and_format() {
-        let parsed = operations("b_rgb:FF8800,q_75,f_webp");
-
-        assert_eq!(parsed.background, Some(Rgb([255, 136, 0])));
-        assert_eq!(parsed.quality, Some(Quality::Value(75)));
-        assert_eq!(parsed.format, Some(Format::Webp));
-        assert_eq!(parsed.to_string(), "b_rgb:ff8800,q_75,f_webp");
+        assert!(!mixed.is_presets_only());
+        assert_eq!(mixed.preset_names(), ["hero_banner-2x"]);
+        assert!(Transformation::parse("t_card/t_hero").unwrap().is_presets_only());
     }
 
     #[test]
@@ -808,14 +759,6 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_string_is_no_transformation() {
-        let parsed = Transformation::parse("").unwrap();
-
-        assert!(parsed.is_empty());
-        assert_eq!(parsed.to_string(), "");
-    }
-
-    #[test]
     fn resolving_replaces_presets_with_their_operations() {
         let presets = HashMap::from([("thumb".to_owned(), Transformation::parse("c_fill,w_100,h_100").unwrap())]);
         let parsed = Transformation::parse("t_thumb/e_grayscale").unwrap();
@@ -842,33 +785,6 @@ mod tests {
         assert_eq!(
             output_settings(&resolved),
             (Some(Format::Webp), Some(Quality::Value(40)))
-        );
-    }
-
-    #[test]
-    fn steps_serialize_as_the_editor_shape() {
-        let parsed = Transformation::parse(
-            "t_thumb/c_fill,g_north,ar_16:9,w_400,dpr_1.5,a_hflip,e_blur:300,e_grayscale,b_rgb:ff8800,q_auto,f_webp",
-        )
-        .unwrap();
-
-        assert_eq!(
-            serde_json::to_value(&parsed.steps).unwrap(),
-            serde_json::json!([
-                { "preset": "thumb" },
-                {
-                    "crop": "fill",
-                    "gravity": "north",
-                    "aspect_ratio": "16:9",
-                    "width": 400,
-                    "dpr": 1.5,
-                    "angle": "hflip",
-                    "effects": [{ "effect": "blur", "value": 300 }, { "effect": "grayscale" }],
-                    "background": "ff8800",
-                    "quality": "auto",
-                    "format": "webp",
-                },
-            ])
         );
     }
 

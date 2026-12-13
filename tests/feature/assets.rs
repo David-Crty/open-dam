@@ -198,11 +198,7 @@ async fn private_assets_get_preset_links_that_work(app: Application) -> laravel:
         .as_str()
         .expect("the page links the preset")
         .to_owned();
-    let path = link
-        .split_once("/media/")
-        .map(|(_, path)| format!("/media/{path}"))
-        .unwrap();
-    app.get(&path).await.assert_ok();
+    app.get(crate::media_path(&link)).await.assert_ok();
 
     Ok(())
 }

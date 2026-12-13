@@ -160,7 +160,7 @@ pub enum MediaTarget {
         extension: Option<String>,
     },
     Fetch {
-        /// The base64url [`FetchRequest`], decoded once the signature checks out.
+        /// The base64url [`FetchRequest`], whose organization's secret the signature is checked against.
         source: String,
         extension: Option<String>,
     },
@@ -312,20 +312,6 @@ mod tests {
     fn it_rejects_empty_paths() {
         assert_eq!(MediaPath::parse(""), None);
         assert_eq!(MediaPath::parse("w_100/.jpg"), None);
-    }
-
-    #[test]
-    fn it_builds_unsigned_asset_urls() {
-        let dam = OpenDam::new("https://dam.example.com/");
-
-        assert_eq!(
-            dam.image_url("hero-ab12cd", "jpg", ""),
-            "https://dam.example.com/media/hero-ab12cd.jpg"
-        );
-        assert_eq!(
-            dam.image_url("hero-ab12cd", "webp", "t_card/e_grayscale"),
-            "https://dam.example.com/media/t_card/e_grayscale/hero-ab12cd.webp"
-        );
     }
 
     #[test]
