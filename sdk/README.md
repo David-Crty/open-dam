@@ -41,4 +41,5 @@ npm test -w @open-dam/react
 npm run types:check --workspaces    # both npm packages, tests included
 ```
 
-The app's `npm test` doesn't run the npm packages' tests.
+The app's `npm test` doesn't run the npm packages' tests. In CI, `.github/workflows/sdk.yml` runs these
+checks, one job per language, when `sdk/` or a lockfile changes; a new language adds its job there.

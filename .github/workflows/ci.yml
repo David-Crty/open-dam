@@ -43,17 +43,17 @@ jobs:
                   components: rustfmt, clippy
 
             - name: Check formatting
-              run: cargo fmt --check
+              run: cargo fmt -p open-dam --check
 
             - uses: Swatinem/rust-cache@v2
               with:
                   cache-on-failure: true
 
             - name: Lint
-              run: cargo clippy --all-targets -- -D warnings
+              run: cargo clippy -p open-dam --all-targets -- -D warnings
 
             - name: Test
-              run: cargo test
+              run: cargo test -p open-dam
               env:
                   EXPORT_PAGE_FIXTURES: '1'
 
