@@ -240,7 +240,7 @@ export function AssetList({
                                 >
                                     <span
                                         aria-hidden
-                                        className="size-9 shrink-0 overflow-hidden rounded-md bg-muted [&_svg]:size-5 [&_span]:hidden"
+                                        className="size-9 shrink-0 overflow-hidden rounded-md bg-muted [&_svg]:size-5 [&_[data-extension]]:hidden"
                                     >
                                         <AssetThumbnail asset={asset} className="pointer-events-none" />
                                     </span>

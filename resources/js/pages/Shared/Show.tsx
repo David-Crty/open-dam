@@ -1,5 +1,6 @@
 import { Head } from '@inertiajs/react';
-import { Download } from 'lucide-react';
+import { OpenDamImage } from '@open-dam/react';
+import { Download, Loader2 } from 'lucide-react';
 
 import PageHeader from '@/components/page-header';
 import AssetThumbnail from '@/components/asset-thumbnail';
@@ -38,9 +39,11 @@ export default function SharedShow({ share, asset }: Props) {
             />
             <div className="flex min-h-64 items-center justify-center overflow-hidden rounded-xl border bg-background">
                 {asset.urls.preview ? (
-                    <img
+                    <OpenDamImage
+                        priority
                         src={asset.urls.preview}
                         alt={asset.alt_text ?? asset.title}
+                        loader={<Loader2 className="size-5 animate-spin text-muted-foreground" />}
                         className="max-h-[75vh] max-w-full object-contain"
                     />
                 ) : (

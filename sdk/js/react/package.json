@@ -1,0 +1,18 @@
+{
+    "name": "@open-dam/react",
+    "version": "0.1.0",
+    "description": "A React image component for Open DAM: responsive srcset, lazy loading, and placeholders.",
+    "license": "MIT",
+    "type": "module",
+    "exports": "./src/index.ts",
+    "scripts": {
+        "test": "vitest run",
+        "types:check": "tsc --noEmit"
+    },
+    "dependencies": {
+        "@open-dam/url": "0.1.0"
+    },
+    "peerDependencies": {
+        "react": ">=19"
+    }
+}

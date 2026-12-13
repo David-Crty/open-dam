@@ -1,5 +1,6 @@
 import { Head, Link } from '@inertiajs/react';
-import { Download, Folder as FolderIcon } from 'lucide-react';
+import { OpenDamImage } from '@open-dam/react';
+import { Download, Folder as FolderIcon, Loader2 } from 'lucide-react';
 import { useState } from 'react';
 
 import EmptyState from '@/components/empty-state';
@@ -94,9 +95,10 @@ export default function SharedFolder({ share, folder, breadcrumbs, folders, asse
                         </DialogHeader>
                         <div className="flex max-h-[65vh] items-center justify-center overflow-hidden rounded-lg bg-muted">
                             {open.urls.preview ? (
-                                <img
+                                <OpenDamImage
                                     src={open.urls.preview}
                                     alt={open.alt_text ?? open.title}
+                                    loader={<Loader2 className="size-5 animate-spin text-muted-foreground" />}
                                     className="max-h-[65vh] max-w-full object-contain"
                                 />
                             ) : (

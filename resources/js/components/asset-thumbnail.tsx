@@ -1,3 +1,4 @@
+import { OpenDamImage } from '@open-dam/react';
 import { File, FileAudio, FileText, FileVideo, Image as ImageIcon } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
@@ -12,23 +13,31 @@ const icons = {
 };
 
 export default function AssetThumbnail({ asset, className }: { asset: Asset; className?: string }) {
-    if (asset.urls.thumbnail) {
-        return (
-            <img
-                src={asset.urls.thumbnail}
-                alt={asset.alt_text ?? asset.title}
-                loading="lazy"
-                className={cn('size-full object-cover', className)}
-                style={{ backgroundColor: asset.dominant_color ?? undefined }}
-            />
-        );
-    }
+    const icon = <FileIcon asset={asset} className={className} />;
+    if (!asset.urls.thumbnail) return icon;
 
+    return (
+        <OpenDamImage
+            fill
+            src={asset.urls.thumbnail}
+            alt={asset.alt_text ?? asset.title}
+            background={asset.dominant_color}
+            className={cn('object-cover', className)}
+            fallback={icon}
+        />
+    );
+}
+
+/** The kind of file, for assets without a thumbnail or whose thumbnail fails. */
+function FileIcon({ asset, className }: { asset: Asset; className?: string }) {
     const Icon = icons[asset.kind];
+
     return (
         <div className={cn('flex size-full flex-col items-center justify-center gap-2 bg-muted', className)}>
             <Icon className="size-10 text-muted-foreground" />
-            <span className="text-xs font-medium text-muted-foreground uppercase">{asset.extension}</span>
+            <span data-extension className="text-xs font-medium text-muted-foreground uppercase">
+                {asset.extension}
+            </span>
         </div>
     );
 }

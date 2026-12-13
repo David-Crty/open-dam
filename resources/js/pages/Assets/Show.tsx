@@ -1,10 +1,12 @@
 import { Link, router, useForm, usePage } from '@inertiajs/react';
+import { OpenDamImage } from '@open-dam/react';
 import { fixedFormat, type Step, toTransformationString } from '@open-dam/url';
 import {
     ChevronLeft,
     ChevronRight,
     Download,
     ExternalLink,
+    Loader2,
     Lock,
     Share2,
     SlidersHorizontal,
@@ -212,11 +214,13 @@ function AssetPreview({ asset, transparent }: { asset: Asset; transparent: boole
     return (
         <div className="flex min-h-64 items-center justify-center overflow-hidden rounded-xl border bg-muted/40">
             {asset.urls.preview ? (
-                <img
+                <OpenDamImage
+                    priority
                     src={asset.urls.preview}
                     alt={asset.alt_text ?? asset.title}
+                    background={transparent ? undefined : asset.dominant_color}
+                    loader={<Loader2 className="size-5 animate-spin text-muted-foreground" />}
                     className={cn('max-h-[65svh] max-w-full object-contain', transparent && 'checkerboard')}
-                    style={{ backgroundColor: transparent ? undefined : (asset.dominant_color ?? undefined) }}
                 />
             ) : asset.kind === 'video' ? (
                 <video src={asset.urls.original} controls className="max-h-[65svh] max-w-full" />

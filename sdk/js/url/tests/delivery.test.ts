@@ -20,4 +20,29 @@ describe('OpenDam', () => {
             'https://dam.example.com/media/t_card/hero-ab12cd.jpg',
         );
     });
+
+    it('resizes last, in the format the browser prefers', () => {
+        expect(dam.resizedUrl('hero-ab12cd', 'jpg', [{ crop: 'fill', aspect_ratio: '16:9' }], 640)).toBe(
+            'https://dam.example.com/media/c_fill,ar_16:9/c_limit,w_640,f_auto/hero-ab12cd.jpg',
+        );
+        expect(dam.resizedUrl('hero-ab12cd', 'jpg', '', 640)).toBe(
+            'https://dam.example.com/media/c_limit,w_640,f_auto/hero-ab12cd.jpg',
+        );
+    });
+
+    it('keeps a format the transformation fixes', () => {
+        expect(dam.resizedUrl('hero-ab12cd', 'png', [{ format: 'png' }], 320)).toBe(
+            'https://dam.example.com/media/f_png/c_limit,w_320/hero-ab12cd.png',
+        );
+        expect(dam.resizedUrl('hero-ab12cd', 'jpg', 'e_grayscale,f_webp', 320)).toBe(
+            'https://dam.example.com/media/e_grayscale,f_webp/c_limit,w_320/hero-ab12cd.jpg',
+        );
+    });
+
+    it('offers each width in a srcset', () => {
+        expect(dam.srcSet('hero-ab12cd', 'jpg', 't_card', [320, 640])).toBe(
+            'https://dam.example.com/media/t_card/c_limit,w_320,f_auto/hero-ab12cd.jpg 320w, ' +
+                'https://dam.example.com/media/t_card/c_limit,w_640,f_auto/hero-ab12cd.jpg 640w',
+        );
+    });
 });

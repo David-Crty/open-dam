@@ -1,4 +1,5 @@
 import { Link, router, usePage } from '@inertiajs/react';
+import { OpenDamImage } from '@open-dam/react';
 import { Download, ExternalLink, Folder, ImageIcon, LockKeyhole, Share2 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -199,7 +200,7 @@ function Target({ link }: { link: ShareLinkRow }) {
         <div className="flex min-w-0 items-center gap-3">
             <span className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-muted text-muted-foreground">
                 {link.target_thumbnail ? (
-                    <img src={link.target_thumbnail} alt="" loading="lazy" className="size-full object-cover" />
+                    <OpenDamImage fill src={link.target_thumbnail} alt="" className="object-cover" />
                 ) : folder ? (
                     <Folder className="size-4" />
                 ) : (
