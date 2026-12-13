@@ -9,10 +9,8 @@ use serde_json::{Value, json};
 use crate::actions;
 use crate::http::handlers::library::{self, folder_tree};
 use crate::http::resources::AssetResource;
-use crate::models::{
-    Asset, Folder, Organization, OrganizationSettings, Permission, Preset, ShareLink, StorageLocation, User, Visibility,
-};
-use crate::support::delivery;
+use crate::models::{Asset, Folder, Organization, Permission, Preset, ShareLink, StorageLocation, User, Visibility};
+use crate::support::delivery::MediaUrls;
 
 #[laravel::input]
 #[validate(authorize(Permission::UploadAssets))]
@@ -79,8 +77,8 @@ pub async fn show(
         })
         .collect::<Vec<_>>();
     let visibility = asset.visibility().await?;
-    let settings = OrganizationSettings::of(asset.organization_id).await?;
-    let presets = preset_links(&asset, visibility, &settings, preset_search.as_deref()).await?;
+    let urls = MediaUrls::of(asset.organization_id).await?;
+    let presets = preset_links(&asset, visibility, &urls, preset_search.as_deref()).await?;
     let preset_names = if asset.is_transformable() {
         Preset::names_for(asset.organization_id).await?
     } else {
@@ -93,7 +91,7 @@ pub async fn show(
     Ok(inertia::render(
         "Assets/Show",
         props! {
-            asset => AssetResource::new(asset, visibility, &settings),
+            asset => AssetResource::new(asset, visibility, &urls),
             metadata,
             uploader,
             location,
@@ -113,7 +111,7 @@ pub async fn show(
 async fn preset_links(
     asset: &Asset,
     visibility: Visibility,
-    settings: &OrganizationSettings,
+    urls: &MediaUrls,
     search: Option<&str>,
 ) -> laravel::Result<Option<Paginator<Value>>> {
     if !asset.is_transformable() {
@@ -131,7 +129,7 @@ async fn preset_links(
         json!({
             "name": preset.name,
             "transformation": preset.transformation,
-            "url": delivery::url(&asset.public_id, &asset.extension, &transformation, visibility, settings),
+            "url": urls.asset(&asset.public_id, &asset.extension, &transformation, visibility),
         })
     })))
 }

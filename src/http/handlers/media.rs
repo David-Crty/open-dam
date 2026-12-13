@@ -4,7 +4,7 @@ use open_dam_sdk::{FetchRequest, MediaPath, MediaTarget, Transformation};
 use crate::actions::derivatives::{self, Delivery};
 use crate::actions::dynamic_images;
 use crate::models::{Asset, InstanceSettings, OrganizationSettings, Visibility};
-use crate::support::delivery;
+use crate::support::delivery::MediaUrls;
 
 const PUBLIC_CACHE: &str = "public, max-age=31536000, immutable";
 const PRIVATE_CACHE: &str = "private, max-age=86400";
@@ -34,8 +34,8 @@ pub async fn show(
         MediaTarget::Asset { public_id, extension } => {
             let asset = Asset::find_public(public_id).await?.or_abort(404)?;
             let visibility = asset.visibility().await?;
-            let settings = OrganizationSettings::of(asset.organization_id).await?;
-            check_signature(&media, signed.expires, visibility, &settings)?;
+            let urls = MediaUrls::of(asset.organization_id).await?;
+            check_signature(&media, signed.expires, visibility, &urls)?;
             let cache = match visibility {
                 Visibility::Public => PUBLIC_CACHE,
                 Visibility::Private => PRIVATE_CACHE,
@@ -56,10 +56,10 @@ pub async fn show(
         }
         MediaTarget::Fetch { source, extension } => {
             laravel::abort_unless(InstanceSettings::current().await?.dynamic_images, 404)?;
-            if !delivery::is_signed(&media, None) {
+            let request = FetchRequest::decode(source).or_abort(400)?;
+            if !MediaUrls::of(request.organization).await?.is_signed(&media, None) {
                 laravel::abort!(401, "Dynamic image URLs must be signed.");
             }
-            let request = FetchRequest::decode(source).or_abort(400)?;
             let settings = OrganizationSettings::of(request.organization).await?;
             laravel::abort_unless(settings.dynamic_images, 404)?;
 
@@ -75,16 +75,16 @@ fn check_signature(
     media: &MediaPath,
     expires: Option<i64>,
     visibility: Visibility,
-    settings: &OrganizationSettings,
+    urls: &MediaUrls,
 ) -> laravel::Result<()> {
-    let signature_valid = delivery::is_signed(media, expires);
+    let signature_valid = urls.is_signed(media, expires);
     if visibility == Visibility::Private && !signature_valid {
         laravel::abort!(404);
     }
     if media.signature.is_some() && !signature_valid {
         laravel::abort!(401, "The signature is invalid or has expired.");
     }
-    if !signature_valid && delivery::needs_signature(&media.transformation, settings) {
+    if !signature_valid && urls.needs_signature(&media.transformation) {
         laravel::abort!(401, "Transformations must be signed, except named presets.");
     }
 

@@ -48,7 +48,11 @@ pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {
 }
 
 pub async fn store(Valid(form): Valid<OrganizationForm>) -> laravel::Result<Redirect> {
-    let organization = create!(Organization { name: form.name.trim() }).await?;
+    let organization = create!(Organization {
+        name: form.name.trim(),
+        signing_secret: Organization::generate_signing_secret(),
+    })
+    .await?;
     actions::organizations::provide_storage(&organization).await?;
     inertia::flash(
         "toast",

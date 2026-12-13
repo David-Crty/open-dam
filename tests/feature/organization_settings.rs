@@ -14,9 +14,17 @@ fn settings() -> Value {
     })
 }
 
+async fn signing_secret() -> laravel::Result<String> {
+    Ok(Organization::find_or_fail(Organization::DEFAULT_ID)
+        .await?
+        .signing_secret
+        .to_string())
+}
+
 #[laravel::test]
 async fn admins_see_their_organizations_settings(app: Application) -> laravel::Result<()> {
     let admin = crate::admin().await?;
+    let organization = Organization::find_or_fail(Organization::DEFAULT_ID).await?;
 
     let response = app.get("/settings/general").acting_as(&admin).await;
 
@@ -26,8 +34,30 @@ async fn admins_see_their_organizations_settings(app: Application) -> laravel::R
         .equals("settings.default_visibility", "public")
         .equals("settings.trash_retention_days", 30)
         .equals("limits.max_upload_mb", 100)
-        .equals("limits.dynamic_images", false);
+        .equals("limits.dynamic_images", false)
+        .equals("signing_secret", organization.signing_secret.as_str());
     crate::export_page_fixture(&response, "default");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn admins_regenerate_the_signing_secret(app: Application) -> laravel::Result<()> {
+    let admin = crate::admin().await?;
+    let editor = crate::editor().await?;
+    let before = signing_secret().await?;
+
+    app.post("/settings/signing-secret")
+        .acting_as(&editor)
+        .await
+        .assert_forbidden();
+    assert_eq!(signing_secret().await?, before);
+
+    app.post("/settings/signing-secret")
+        .acting_as(&admin)
+        .await
+        .assert_redirect_to("/settings/general");
+    assert_ne!(signing_secret().await?, before);
 
     Ok(())
 }

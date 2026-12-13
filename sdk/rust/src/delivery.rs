@@ -3,7 +3,9 @@
 //! Transformation, where `source` is a base64url [`FetchRequest`].
 //!
 //! A signature is an HMAC of the path (and of its `expires` timestamp, when one is set) under the
-//! instance's signing secret.
+//! signing secret of the organization the asset or fetch belongs to, shown in its general settings.
+
+use std::fmt;
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -16,11 +18,20 @@ const SIGNATURE_LENGTH: usize = 16;
 /// The first segment of a Dynamic Image Transformation path, which no transformation component can be.
 const FETCH: &str = "fetch";
 
-/// Builds the delivery URLs of an Open DAM instance, and signs them when it has the secret.
-#[derive(Clone, Debug)]
+/// Builds the delivery URLs of an Open DAM instance, and signs them with an organization's secret.
+#[derive(Clone)]
 pub struct OpenDam {
     url: String,
     secret: Option<String>,
+}
+
+impl fmt::Debug for OpenDam {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OpenDam")
+            .field("url", &self.url)
+            .field("secret", &self.secret.as_ref().map(|_| "[redacted]"))
+            .finish()
+    }
 }
 
 impl OpenDam {
@@ -34,7 +45,7 @@ impl OpenDam {
         }
     }
 
-    /// The secret URLs are signed with, which every signing method needs.
+    /// The organization's signing secret, which every signing method needs.
     pub fn with_secret(mut self, secret: impl Into<String>) -> Self {
         self.secret = Some(secret.into());
         self
@@ -376,6 +387,14 @@ mod tests {
                 extension: Some("webp".to_owned()),
             }
         );
+    }
+
+    #[test]
+    fn debug_output_hides_the_secret() {
+        let debug = format!("{:?}", OpenDam::new("https://dam.example.com").with_secret("hunter2"));
+
+        assert!(!debug.contains("hunter2"));
+        assert!(debug.contains("[redacted]"));
     }
 
     #[test]

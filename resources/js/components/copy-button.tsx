@@ -44,11 +44,12 @@ export default function CopyButton({
 }
 
 /** A read-only field with a copy button, for URLs and keys. */
-export function CopyField({ value }: { value: string }) {
+/** Shows a value to copy, or only its last characters when `masked`, as for a secret. */
+export function CopyField({ value, masked = false }: { value: string; masked?: boolean }) {
     return (
         <div className="flex items-center gap-2">
             <code className="min-w-0 flex-1 truncate rounded-md border bg-muted px-2 py-1.5 font-mono text-xs">
-                {value}
+                {masked ? value.slice(-4).padStart(value.length, '•') : value}
             </code>
             <CopyButton value={value} />
         </div>

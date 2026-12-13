@@ -2,9 +2,9 @@ use laravel::prelude::*;
 use open_dam_sdk::Transformation;
 use serde_json::{Value, json};
 
-use crate::models::{Asset, OrganizationSettings, Permission, User};
+use crate::models::{Asset, Permission, User};
 use crate::rules::ValidTransformation;
-use crate::support::delivery;
+use crate::support::delivery::MediaUrls;
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -31,12 +31,11 @@ pub async fn store(
         .map(|extension| extension.to_ascii_lowercase())
         .filter(|extension| extension.chars().all(|c| c.is_ascii_alphanumeric()))
         .unwrap_or_else(|| asset.extension.clone());
-    let url = delivery::url(
+    let url = MediaUrls::of(asset.organization_id).await?.asset(
         &asset.public_id,
         &extension,
         &transformation.to_string(),
         asset.visibility().await?,
-        &OrganizationSettings::of(asset.organization_id).await?,
     );
 
     Ok(Json(json!({

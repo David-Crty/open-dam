@@ -2,7 +2,7 @@ use std::io::Cursor;
 
 use app::actions::dynamic_images;
 use app::models::{DynamicRendition, InstanceSettings, Organization, Preset, StorageLocation};
-use app::support::delivery;
+use app::support::delivery::MediaUrls;
 use laravel::config::filesystems::LocalDisk;
 use laravel::http::client;
 use laravel::model::{create, update};
@@ -205,7 +205,7 @@ async fn other_organizations_storage_is_out_of_reach(app: Application) -> larave
             path: "secret.png".to_owned(),
         },
     };
-    let signed = delivery::fetch_url(&request, "w_10", None);
+    let signed = MediaUrls::of(request.organization).await?.fetch(&request, "w_10", None);
     app.get(format!("/media/{}", signed.split_once("/media/").unwrap().1))
         .await
         .assert_not_found();
@@ -306,7 +306,7 @@ async fn private_addresses_are_never_fetched(app: Application) -> laravel::Resul
                 url: address.to_owned(),
             },
         };
-        let signed = delivery::fetch_url(&request, "w_10", None);
+        let signed = MediaUrls::of(request.organization).await?.fetch(&request, "w_10", None);
         app.get(format!("/media/{}", signed.split_once("/media/").unwrap().1))
             .await
             .assert_forbidden();

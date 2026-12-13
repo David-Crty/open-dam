@@ -40,7 +40,7 @@ async fn organization_admins_cannot_manage_organizations(app: Application) -> la
 }
 
 #[laravel::test]
-async fn new_organizations_get_their_own_local_storage(app: Application) -> laravel::Result<()> {
+async fn new_organizations_get_their_own_storage_and_signing_secret(app: Application) -> laravel::Result<()> {
     let admin = crate::super_admin().await?;
 
     app.post("/settings/organizations")
@@ -55,6 +55,10 @@ async fn new_organizations_get_their_own_local_storage(app: Application) -> lara
         storage.settings.root,
         Some(format!("storage/app/organizations/{}", acme.id))
     );
+    let default = Organization::find_or_fail(Organization::DEFAULT_ID).await?;
+    assert_eq!(acme.signing_secret.len(), 40);
+    assert_eq!(default.signing_secret.len(), 40);
+    assert_ne!(acme.signing_secret.as_str(), default.signing_secret.as_str());
 
     Ok(())
 }

@@ -1,4 +1,5 @@
 use laravel::context;
+use laravel::crypt::Encrypted;
 use laravel::db::Condition;
 use laravel::model::{Faker, IntoCreate, create, factory, model};
 use laravel::prelude::*;
@@ -16,6 +17,9 @@ pub struct Organization {
     /// The settings as saved. `OrganizationSettings::of` gives them within the instance's limits.
     #[default]
     pub settings: OrganizationSettings,
+    /// What its delivery URLs are signed with, which servers that sign their own URLs need.
+    #[serde(skip)]
+    pub signing_secret: Encrypted<String>,
     pub deleted_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
@@ -26,6 +30,10 @@ const CURRENT: &str = "organization_id";
 impl Organization {
     /// The organization the migrations create before any other, so it always has the first ID.
     pub const DEFAULT_ID: u64 = 1;
+
+    pub fn generate_signing_secret() -> String {
+        laravel::str::random(40)
+    }
 
     pub fn is_active() -> Condition {
         Organization::deleted_at.is_null()
@@ -96,6 +104,7 @@ impl OrganizationFactory {
     fn definition(fake: &mut Faker) -> impl IntoCreate<Organization> {
         create!(Organization {
             name: fake.unique().company(),
+            signing_secret: Organization::generate_signing_secret(),
         })
     }
 }

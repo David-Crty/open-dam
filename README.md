@@ -185,6 +185,11 @@ the `ENABLE_*` processes). Everything else is set in the app and saved in the da
 | Dynamic images folder | `dynamic` | Folder of the default storage location where their results are saved |
 | Keep unused results for | `30` days | Days a result may go unrequested before it's deleted (`dam:purge-dynamic-images`, daily) |
 
+Each organization also has a **signing secret**, generated with it and shown masked under
+**Settings → General**. Signed URLs carry an HMAC under it, so a server that holds it can sign its own
+URLs, with the Rust SDK in `sdk/rust` for example. Regenerating it breaks every URL signed with the old
+one.
+
 Invitation emails go through the configured mailer (`MAIL_MAILER`, `log` by default). The invitation
 link is always shown to the admin as well, so email is optional.
 

@@ -9,7 +9,7 @@ use serde::Serialize;
 
 use crate::actions::derivatives::THUMBNAIL;
 use crate::models::{Asset, AssetKind, Folder, OrganizationSettings, Preset, ShareLink, Visibility};
-use crate::support::delivery;
+use crate::support::delivery::MediaUrls;
 
 /// The transformation for large previews on detail and share pages.
 pub const PREVIEW: &str = "c_limit,w_1600,h_1600,f_auto";
@@ -50,18 +50,12 @@ pub struct AssetUrls {
 }
 
 impl AssetResource {
-    pub fn new(asset: Asset, visibility: Visibility, settings: &OrganizationSettings) -> Self {
+    pub fn new(asset: Asset, visibility: Visibility, urls: &MediaUrls) -> Self {
         let transformable = asset.is_transformable();
-        let original = delivery::url(&asset.public_id, &asset.extension, "", visibility, settings);
+        let original = urls.asset(&asset.public_id, &asset.extension, "", visibility);
         let variant = |transformation: &str| {
             if transformable {
-                Some(delivery::url(
-                    &asset.public_id,
-                    &asset.extension,
-                    transformation,
-                    visibility,
-                    settings,
-                ))
+                Some(urls.asset(&asset.public_id, &asset.extension, transformation, visibility))
             } else if asset.kind == AssetKind::Image {
                 Some(original.clone())
             } else {
@@ -103,9 +97,9 @@ impl AssetResource {
 
     pub async fn one(asset: Asset) -> laravel::Result<Self> {
         let visibility = asset.visibility().await?;
-        let settings = OrganizationSettings::of(asset.organization_id).await?;
+        let urls = MediaUrls::of(asset.organization_id).await?;
 
-        Ok(Self::new(asset, visibility, &settings))
+        Ok(Self::new(asset, visibility, &urls))
     }
 
     pub async fn many(assets: Vec<Asset>) -> laravel::Result<Vec<Self>> {
@@ -119,6 +113,7 @@ impl AssetResource {
 pub struct AssetResources {
     folders: HashMap<u64, Visibility>,
     settings: HashMap<u64, OrganizationSettings>,
+    urls: HashMap<u64, MediaUrls>,
 }
 
 impl AssetResources {
@@ -131,22 +126,29 @@ impl AssetResources {
             .collect();
         let organization_ids: BTreeSet<u64> = assets.iter().map(|asset| asset.organization_id).collect();
         let mut settings = HashMap::new();
+        let mut urls = HashMap::new();
         for id in organization_ids {
             settings.insert(id, OrganizationSettings::of(id).await?);
+            urls.insert(id, MediaUrls::of(id).await?);
         }
 
-        Ok(Self { folders, settings })
+        Ok(Self {
+            folders,
+            settings,
+            urls,
+        })
     }
 
     /// The resource for one of the assets this was built for.
     pub fn make(&self, asset: Asset) -> AssetResource {
         let settings = &self.settings[&asset.organization_id];
+        let urls = &self.urls[&asset.organization_id];
         let visibility = asset
             .folder_id
             .and_then(|id| self.folders.get(&id).copied())
             .unwrap_or(settings.default_visibility);
 
-        AssetResource::new(asset, visibility, settings)
+        AssetResource::new(asset, visibility, urls)
     }
 }
 

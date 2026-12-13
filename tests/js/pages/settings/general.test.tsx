@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 
 import { props, shared } from '@tests/fixtures/Settings/General/default';
 import { lastVisit, renderPage } from '@tests/render-page';
@@ -25,6 +25,20 @@ describe('general settings', () => {
                 trash_retention_days: 7,
             },
         });
+    });
+
+    it('copies the signing secret without showing it, and regenerates it once confirmed', async () => {
+        const { user, visit } = renderPage(General, { props, shared, url: '/settings/general' });
+
+        expect(screen.queryByText(props.signing_secret)).not.toBeInTheDocument();
+        expect(screen.getByText(props.signing_secret.slice(-4), { exact: false })).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Copy' }));
+        await expect(navigator.clipboard.readText()).resolves.toBe(props.signing_secret);
+
+        await user.click(screen.getByRole('button', { name: 'Regenerate' }));
+        await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Regenerate' }));
+
+        expect(lastVisit(visit)).toEqual({ url: '/settings/signing-secret', method: 'post', data: {} });
     });
 
     it('explains that the server must allow dynamic images first', () => {

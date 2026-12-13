@@ -7,7 +7,7 @@ use crate::http::handlers::{
     api_keys, asset_batches, asset_restorations, asset_urls, assets, current_organization, dynamic_image_urls,
     dynamic_images, folders, instance_settings, invitation_acceptances, invitations, library, members,
     organization_settings, organizations, parsed_transformations, passwords, presets, profile, roles, sessions, setup,
-    share_links, share_unlocks, shared, shared_downloads, storage_locations, trash,
+    share_links, share_unlocks, shared, shared_downloads, signing_secrets, storage_locations, trash,
 };
 
 pub fn routes(route: &mut Router) {
@@ -59,6 +59,7 @@ pub fn routes(route: &mut Router) {
             resource!(storage_locations::{index, store, update, destroy});
             route.get("/general", organization_settings::show);
             route.put("/general", organization_settings::update);
+            route.post("/signing-secret", signing_secrets::store);
             resource!(organizations::{index, store, update, destroy});
             route.get("/roles", roles::index);
             route.post("/roles", roles::store);

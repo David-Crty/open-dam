@@ -17,6 +17,7 @@ pub async fn show(user: Authenticated<User>) -> laravel::Result<Page> {
         "Settings/General",
         props! {
             settings => organization.settings,
+            signing_secret => organization.signing_secret.as_str(),
             limits => json!({
                 "max_upload_mb": instance.max_upload_mb,
                 "dynamic_images": instance.dynamic_images,

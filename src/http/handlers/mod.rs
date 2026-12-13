@@ -27,5 +27,6 @@ pub mod share_links;
 pub mod share_unlocks;
 pub mod shared;
 pub mod shared_downloads;
+pub mod signing_secrets;
 pub mod storage_locations;
 pub mod trash;
