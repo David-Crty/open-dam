@@ -10,6 +10,9 @@ pub fn configure() -> ApplicationBuilder {
     crate::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
         .with_envs([
+            // Test databases are migrated once and reused by later tests, so the key that encrypted
+            // the default organization's signing secret in its migration must stay the same.
+            ("APP_KEY", "base64:b3Blbi1kYW0tdGVzdHMta2V5LW5vdC1hLXNlY3JldCE="),
             ("APP_ENV", "testing"),
             ("APP_DEBUG", "true"),
             ("BCRYPT_ROUNDS", "4"),
