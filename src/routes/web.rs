@@ -5,7 +5,7 @@ use laravel::routing::resource;
 
 use crate::http::handlers::{
     api_keys, asset_batches, asset_restorations, asset_urls, assets, current_organization, dynamic_image_urls,
-    dynamic_images, folders, instance_settings, invitation_acceptances, invitations, library, members,
+    dynamic_images, folder_paths, folders, instance_settings, invitation_acceptances, invitations, library, members,
     organization_settings, organizations, parsed_transformations, passwords, presets, profile, roles, sessions, setup,
     share_links, share_unlocks, shared, shared_downloads, signing_secrets, storage_locations, trash,
 };
@@ -31,6 +31,7 @@ pub fn routes(route: &mut Router) {
 
         route.get("/library", library::index);
         resource!(folders::{store, update, destroy});
+        route.post("/folder-paths", folder_paths::store);
         resource!(assets::{show, update, destroy});
         route.post("/assets", assets::store).middleware(LimitUploads::none());
         route.post("/assets/{asset}/urls", asset_urls::store);

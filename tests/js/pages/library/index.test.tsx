@@ -1,7 +1,7 @@
 import { router } from '@inertiajs/react';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 
-import { fakeHttp, lastRequest, settleHttp, debounceElapsed } from '@tests/fake-http';
+import { fakeHttp, lastRequest, sentRequests, settleHttp, debounceElapsed } from '@tests/fake-http';
 import { props, shared } from '@tests/fixtures/Library/Index/default';
 import { props as folderProps, shared as viewerShared } from '@tests/fixtures/Library/Index/folder';
 import { props as viewerProps } from '@tests/fixtures/Library/Index/viewer';
@@ -16,18 +16,47 @@ const card = (title: string) =>
     screen.getByRole('checkbox', { name: `Select ${title}` }).closest<HTMLElement>('[draggable="true"]')!;
 
 /** jsdom has no DataTransfer; this one keeps what the drag source sets, as a browser does. */
-function dataTransfer(files: File[] = []) {
-    const data = new Map<string, string>(files.length ? [['Files', '']] : []);
+function dataTransfer(files: File[] = [], entries: object[] = files.map(fileEntry)) {
+    const data = new Map<string, string>(entries.length ? [['Files', '']] : []);
     return {
         get types() {
             return [...data.keys()];
         },
         files,
+        items: entries.map((entry) => ({ webkitGetAsEntry: () => entry })),
         effectAllowed: 'none',
         dropEffect: 'none',
         setData: (type: string, value: string) => data.set(type, value),
         getData: (type: string) => data.get(type) ?? '',
         setDragImage: vi.fn(),
+    };
+}
+
+function fileEntry(file: File) {
+    return {
+        name: file.name,
+        isFile: true,
+        isDirectory: false,
+        file: (resolve: (file: File) => void) => resolve(file),
+    };
+}
+
+/** A directory that lists its entries in one batch, then an empty one, as browsers do. */
+function directoryEntry(name: string, entries: object[]) {
+    return {
+        name,
+        isFile: false,
+        isDirectory: true,
+        createReader: () => {
+            let batches = [entries, []];
+            return {
+                readEntries: (resolve: (batch: object[]) => void) => {
+                    const [batch = [], ...rest] = batches;
+                    batches = rest;
+                    resolve(batch);
+                },
+            };
+        },
     };
 }
 
@@ -193,7 +222,7 @@ describe('library', () => {
         expect(lastRequest(request).url).toBe('/assets');
         expect((lastRequest(request).json as FormData).get('file')).toBeInstanceOf(File);
         expect(screen.getByText('Uploaded 1 of 1')).toBeInTheDocument();
-        expect(reload).toHaveBeenCalledWith({ only: ['assets', 'tree', 'people'] });
+        expect(reload).toHaveBeenCalledWith({ only: ['assets', 'folders', 'tree', 'people'] });
         expect(flushAll).toHaveBeenCalled();
     });
 
@@ -276,6 +305,56 @@ describe('library', () => {
         await settleHttp();
 
         expect(lastRequest(request).url).toBe('/assets');
+    });
+
+    it('turns a dropped directory into folders and uploads each file into its own', async () => {
+        const reload = vi.spyOn(router, 'reload').mockImplementation(() => undefined);
+        const request = fakeHttp((config) =>
+            config.url === '/folder-paths'
+                ? { body: { Shoot: 10, 'Shoot/Raw': 11 } }
+                : { status: 201, body: { id: 99 } },
+        );
+        render();
+        const file = (name: string) => new File(['x'], name, { type: 'image/png' });
+        const tree = [
+            directoryEntry('Shoot', [
+                fileEntry(file('cover.png')),
+                fileEntry(file('.DS_Store')),
+                directoryEntry('Raw', [fileEntry(file('take-1.png'))]),
+            ]),
+            fileEntry(file('loose.png')),
+        ];
+
+        fireEvent.drop(screen.getByRole('heading', { name: 'Library' }), { dataTransfer: dataTransfer([], tree) });
+        await waitFor(() => expect(request).toHaveBeenCalledTimes(4));
+        await settleHttp();
+
+        const [layout, ...uploads] = sentRequests(request);
+        expect(layout).toEqual({
+            method: 'post',
+            url: '/folder-paths',
+            json: { parent_id: null, paths: ['Shoot', 'Shoot/Raw'] },
+        });
+        const destinations = Object.fromEntries(
+            uploads.map(({ json }) => [
+                ((json as FormData).get('file') as File).name,
+                (json as FormData).get('folder_id'),
+            ]),
+        );
+        expect(destinations).toEqual({ 'cover.png': '10', 'take-1.png': '11', 'loose.png': null });
+        expect(reload).toHaveBeenCalledWith({ only: ['folders', 'tree'] });
+    });
+
+    it('says why a dropped directory could not become a folder', async () => {
+        fakeHttp(() => ({ status: 403, body: { message: 'This action is unauthorized.' } }));
+        render();
+
+        fireEvent.drop(screen.getByRole('heading', { name: 'Library' }), {
+            dataTransfer: dataTransfer([], [directoryEntry('Shoot', [])]),
+        });
+
+        expect(await screen.findByText('This action is unauthorized.')).toBeInTheDocument();
+        expect(screen.queryByText(/Uploaded/)).not.toBeInTheDocument();
     });
 
     it('opens the current folder actions from its name, but only for folder managers', async () => {

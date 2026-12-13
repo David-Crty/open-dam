@@ -244,6 +244,11 @@ async fn another_organizations_records_are_out_of_reach(app: Application) -> lar
         .acting_as(&editor)
         .await
         .assert_not_found();
+    app.post("/folder-paths")
+        .acting_as(&editor)
+        .json(json!({ "parent_id": their_folder.id, "paths": ["Leak"] }))
+        .await
+        .assert_not_found();
     app.delete("/asset-batch")
         .acting_as(&editor)
         .json(json!({ "ids": [theirs.id] }))

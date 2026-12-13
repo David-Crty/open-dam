@@ -7,6 +7,7 @@ pub mod assets;
 pub mod current_organization;
 pub mod dynamic_image_urls;
 pub mod dynamic_images;
+pub mod folder_paths;
 pub mod folders;
 pub mod instance_settings;
 pub mod invitation_acceptances;

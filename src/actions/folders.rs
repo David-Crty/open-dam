@@ -1,9 +1,38 @@
 use std::collections::HashMap;
 
 use laravel::db;
-use laravel::model::update;
+use laravel::model::{create, update};
 
-use crate::models::{Asset, Folder};
+use crate::models::{Asset, Folder, OrganizationSettings};
+
+/// The folder named `name` inside `parent` (the library root when `None`), created with the
+/// parent's visibility, or the organization's default at the root, when there isn't one yet.
+pub async fn find_or_create(organization_id: u64, parent: Option<&Folder>, name: &str) -> laravel::Result<Folder> {
+    let siblings = match parent {
+        Some(parent) => Folder::parent_id.eq(parent.id),
+        None => Folder::parent_id.is_null(),
+    };
+    let existing = Folder::query()
+        .filter(Folder::organization_id.eq(organization_id) & Folder::name.eq(name) & siblings)
+        .first()
+        .await?;
+    if let Some(folder) = existing {
+        return Ok(folder);
+    }
+
+    let visibility = match parent {
+        Some(parent) => parent.visibility,
+        None => OrganizationSettings::current().await?.default_visibility,
+    };
+
+    create!(Folder {
+        organization_id,
+        parent_id: parent.map(|parent| parent.id),
+        name,
+        visibility,
+    })
+    .await
+}
 
 /// Deletes a folder and its subfolders, moving every asset inside them to the trash. Each asset
 /// keeps the path of the folder it was in, since deleting the folder clears its `folder_id`.

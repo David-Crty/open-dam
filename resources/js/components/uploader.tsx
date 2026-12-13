@@ -1,16 +1,18 @@
 import { router } from '@inertiajs/react';
 import { CheckCircle2, CircleAlert, Loader2, Upload, X } from 'lucide-react';
 import { type DragEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { isAssetDrag } from '@/components/library/asset-drag';
-import { uploadFile } from '@/lib/http';
+import { postJson, uploadFile } from '@/lib/http';
 import { cn } from '@/lib/utils';
 
 interface QueuedFile {
     id: number;
     file: File;
+    folderId: number | null;
     progress: number;
     status: 'queued' | 'uploading' | 'done' | 'failed';
     error?: string;
@@ -19,7 +21,10 @@ interface QueuedFile {
 const PARALLEL_UPLOADS = 3;
 let nextId = 0;
 
-/** Lets editors drop files anywhere inside `children`, uploading them a few at a time. */
+/**
+ * Lets editors drop files anywhere inside `children`, uploading them a few at a time. A dropped
+ * directory becomes a folder of the same name, with its subdirectories.
+ */
 export function UploadZone({
     folderId,
     maxUploadMb,
@@ -37,11 +42,12 @@ export function UploadZone({
     const depth = useRef(0);
 
     const add = useCallback(
-        (files: FileList | File[]) => {
+        (files: { file: File; folderId: number | null }[]) => {
             const limit = maxUploadMb * 1024 * 1024;
-            const added = Array.from(files).map<QueuedFile>((file) => ({
+            const added = files.map<QueuedFile>(({ file, folderId }) => ({
                 id: nextId++,
                 file,
+                folderId,
                 progress: 0,
                 status: file.size > limit ? 'failed' : 'queued',
                 error: file.size > limit ? `Larger than ${maxUploadMb} MB` : undefined,
@@ -51,6 +57,25 @@ export function UploadZone({
         [maxUploadMb],
     );
 
+    const addDirectories = useCallback(
+        async (entries: FileSystemEntry[]) => {
+            try {
+                const { files, directories } = await readTree(entries);
+                if (directories.length === 0) return;
+                const ids = await postJson<Record<string, number>>('/folder-paths', {
+                    parent_id: folderId,
+                    paths: directories,
+                });
+                router.flushAll();
+                router.reload({ only: ['folders', 'tree'] });
+                add(files.map(({ file, directory }) => ({ file, folderId: ids[directory] ?? folderId })));
+            } catch (error) {
+                toast.error(error instanceof Error ? error.message : 'The folder could not be read.');
+            }
+        },
+        [add, folderId],
+    );
+
     useEffect(() => {
         const uploading = queue.filter((item) => item.status === 'uploading').length;
         const waiting = queue.filter((item) => item.status === 'queued').slice(0, PARALLEL_UPLOADS - uploading);
@@ -58,7 +83,7 @@ export function UploadZone({
         waiting.forEach((item) => {
             setQueue((current) => current.map((q) => (q.id === item.id ? { ...q, status: 'uploading' } : q)));
             const fields: Record<string, string | Blob> = { file: item.file };
-            if (folderId !== null) fields.folder_id = String(folderId);
+            if (item.folderId !== null) fields.folder_id = String(item.folderId);
 
             void uploadFile('/assets', fields, (progress) =>
                 setQueue((current) => current.map((q) => (q.id === item.id ? { ...q, progress } : q))),
@@ -77,14 +102,14 @@ export function UploadZone({
                 ),
             );
         });
-    }, [queue, folderId]);
+    }, [queue]);
 
     const active = queue.some((item) => item.status === 'queued' || item.status === 'uploading');
     const finished = queue.filter((item) => item.status === 'done').length;
 
     useEffect(() => {
         if (!active && finished > 0) {
-            router.reload({ only: ['assets', 'tree', 'people'] });
+            router.reload({ only: ['assets', 'folders', 'tree', 'people'] });
         }
     }, [active, finished]);
 
@@ -111,7 +136,12 @@ export function UploadZone({
                 event.preventDefault();
                 depth.current = 0;
                 setDragging(false);
-                if (event.dataTransfer.files.length) add(event.dataTransfer.files);
+                const entries = Array.from(event.dataTransfer.items, (item) => item.webkitGetAsEntry());
+                if (entries.some((entry) => entry?.isDirectory)) {
+                    void addDirectories(entries.filter((entry) => entry !== null));
+                } else {
+                    add(Array.from(event.dataTransfer.files, (file) => ({ file, folderId })));
+                }
             }}
         >
             <input
@@ -120,7 +150,7 @@ export function UploadZone({
                 multiple
                 className="hidden"
                 onChange={(event) => {
-                    if (event.target.files) add(event.target.files);
+                    if (event.target.files) add(Array.from(event.target.files, (file) => ({ file, folderId })));
                     event.target.value = '';
                 }}
             />
@@ -130,7 +160,7 @@ export function UploadZone({
                 <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-xl border-2 border-primary bg-brand-subtle/85 shadow-glow backdrop-blur-sm">
                     <div className="flex flex-col items-center gap-2 text-brand">
                         <Upload className="size-8 animate-pop" />
-                        <p className="font-medium">Drop files to upload them here</p>
+                        <p className="font-medium">Drop files or folders to upload them here</p>
                     </div>
                 </div>
             )}
@@ -148,6 +178,48 @@ export function UploadZone({
 function carriesFiles(event: DragEvent) {
     return event.dataTransfer.types.includes('Files') && !isAssetDrag(event);
 }
+
+interface Tree {
+    files: { file: File; directory: string }[];
+    directories: string[];
+}
+
+/** The files among dropped entries with the directory path each sits in, skipping hidden ones. */
+async function readTree(entries: FileSystemEntry[], directory = ''): Promise<Tree> {
+    const parts = await Promise.all(
+        entries
+            .filter((entry) => !entry.name.startsWith('.'))
+            .map(async (entry): Promise<Tree> => {
+                if (isFile(entry)) {
+                    const file = await new Promise<File>((resolve, reject) => entry.file(resolve, reject));
+                    return { files: [{ file, directory }], directories: [] };
+                }
+                if (!isDirectory(entry)) return { files: [], directories: [] };
+
+                const path = directory ? `${directory}/${entry.name}` : entry.name;
+                const inside = await readTree(await readDirectory(entry), path);
+                return { files: inside.files, directories: [path, ...inside.directories] };
+            }),
+    );
+
+    return { files: parts.flatMap((part) => part.files), directories: parts.flatMap((part) => part.directories) };
+}
+
+/** Browsers list a directory in batches, the last one empty. */
+async function readDirectory(directory: FileSystemDirectoryEntry): Promise<FileSystemEntry[]> {
+    const reader = directory.createReader();
+    const entries: FileSystemEntry[] = [];
+    let batch: FileSystemEntry[];
+    do {
+        batch = await new Promise<FileSystemEntry[]>((resolve, reject) => reader.readEntries(resolve, reject));
+        entries.push(...batch);
+    } while (batch.length > 0);
+
+    return entries;
+}
+
+const isFile = (entry: FileSystemEntry): entry is FileSystemFileEntry => entry.isFile;
+const isDirectory = (entry: FileSystemEntry): entry is FileSystemDirectoryEntry => entry.isDirectory;
 
 function UploadQueue({ queue, onClear }: { queue: QueuedFile[]; onClear: () => void }) {
     const done = queue.filter((item) => item.status === 'done').length;

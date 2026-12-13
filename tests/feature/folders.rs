@@ -105,3 +105,67 @@ async fn deleting_a_folder_trashes_everything_inside_and_remembers_where_it_was(
 
     Ok(())
 }
+
+#[laravel::test]
+async fn dropped_directories_become_folders_merged_with_existing_ones(app: Application) -> laravel::Result<()> {
+    let editor = crate::editor().await?;
+    let campaigns = create!(Folder::factory().private() { name: "Campaigns" }).await?;
+    let summer = create!(Folder::factory().inside(&campaigns) { name: "Summer" }).await?;
+
+    let response = app
+        .post("/folder-paths")
+        .acting_as(&editor)
+        .json(json!({
+            "parent_id": campaigns.id,
+            "paths": ["Summer", "Summer/Beach", "Winter/Snow"],
+        }))
+        .await;
+
+    let child = async |parent: u64, name: &str| {
+        Folder::first_where(Folder::parent_id.eq(parent) & Folder::name.eq(name))
+            .await
+            .map(|folder| folder.expect("the folder exists"))
+    };
+    let beach = child(summer.id, "Beach").await?;
+    let winter = child(campaigns.id, "Winter").await?;
+    let snow = child(winter.id, "Snow").await?;
+    response
+        .assert_ok()
+        .assert_json_path("Summer", summer.id)
+        .assert_json_path("Summer/Beach", beach.id)
+        .assert_json_path("Winter/Snow", snow.id);
+    assert_eq!(winter.visibility, Visibility::Private);
+    assert_eq!(Folder::query().count().await?, 5);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn folder_paths_need_names_between_slashes(app: Application) -> laravel::Result<()> {
+    let editor = crate::editor().await?;
+
+    for path in ["/Summer", "Summer//Beach", "Summer/", r"Summer\Beach"] {
+        app.post("/folder-paths")
+            .acting_as(&editor)
+            .json(json!({ "paths": [path] }))
+            .await
+            .assert_unprocessable();
+    }
+    assert_eq!(Folder::query().count().await?, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn viewers_cannot_lay_out_dropped_directories(app: Application) -> laravel::Result<()> {
+    let viewer = crate::viewer().await?;
+
+    app.post("/folder-paths")
+        .acting_as(&viewer)
+        .json(json!({ "paths": ["Nope"] }))
+        .await
+        .assert_forbidden();
+    app.assert_database_missing("folders", json!({ "name": "Nope" })).await;
+
+    Ok(())
+}
