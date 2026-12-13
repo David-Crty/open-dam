@@ -1,5 +1,5 @@
 import { router, usePage } from '@inertiajs/react';
-import { FolderInput, FolderPlus, Trash2, Upload, X } from 'lucide-react';
+import { ChevronDown, FileUp, FolderInput, FolderPlus, FolderUp, Trash2, Upload, X } from 'lucide-react';
 import { useState } from 'react';
 
 import EmptyState from '@/components/empty-state';
@@ -10,8 +10,15 @@ import Filters, { type LibraryFilters } from '@/components/library/filters';
 import FolderPath from '@/components/library/folder-path';
 import MoveDialog from '@/components/library/move-dialog';
 import { PaginationFooter } from '@/components/pagination';
-import { UploadZone } from '@/components/uploader';
+import { UploadZone, type UploadPickers } from '@/components/uploader';
 import { Button } from '@/components/ui/button';
+import { ButtonGroup } from '@/components/ui/button-group';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { type MoveAssets, startAssetDrag } from '@/components/library/asset-drag';
 import AppLayout from '@/layouts/app-layout';
 import type { Asset, Folder, Paginated, Person, SharedProps, Visibility } from '@/types';
@@ -101,7 +108,7 @@ export default function LibraryIndex(props: Props) {
     return (
         <AppLayout>
             <UploadZone folderId={folder?.id ?? null} maxUploadMb={max_upload_mb} enabled={canUpload}>
-                {(openPicker) => (
+                {(pickers) => (
                     <>
                         <div className="flex flex-wrap items-center gap-2">
                             <FolderPath
@@ -122,18 +129,18 @@ export default function LibraryIndex(props: Props) {
                                     }
                                 />
                             )}
-                            {canUpload && (
-                                <Button onClick={openPicker}>
-                                    <Upload /> Upload
-                                </Button>
-                            )}
+                            {canUpload && <UploadButton pickers={pickers} withFolders={can?.manage_folders ?? false} />}
                             <ViewToggle view={view} onChange={setView} />
                         </div>
 
                         <Filters filters={filters} people={people} onChange={visit} />
 
                         {empty ? (
-                            <LibraryEmptyState searching={searching} canUpload={canUpload} onUpload={openPicker} />
+                            <LibraryEmptyState
+                                searching={searching}
+                                canUpload={canUpload}
+                                onUpload={pickers.chooseFiles}
+                            />
                         ) : view === 'list' ? (
                             <AssetList {...items} />
                         ) : (
@@ -208,6 +215,37 @@ function SelectionBar({
     );
 }
 
+/** Uploads files, or from its menu a whole directory, for people who can create the folders it becomes. */
+function UploadButton({ pickers, withFolders }: { pickers: UploadPickers; withFolders: boolean }) {
+    const upload = (
+        <Button onClick={pickers.chooseFiles}>
+            <Upload /> Upload
+        </Button>
+    );
+    if (!withFolders) return upload;
+
+    return (
+        <ButtonGroup>
+            {upload}
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                    <Button size="icon" className="w-7" aria-label="More ways to upload">
+                        <ChevronDown />
+                    </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                    <DropdownMenuItem onSelect={pickers.chooseFiles}>
+                        <FileUp /> Files
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={pickers.chooseFolder}>
+                        <FolderUp /> Folder
+                    </DropdownMenuItem>
+                </DropdownMenuContent>
+            </DropdownMenu>
+        </ButtonGroup>
+    );
+}
+
 function LibraryEmptyState({
     searching,
     canUpload,
@@ -234,7 +272,7 @@ function LibraryEmptyState({
             {searching
                 ? 'Try another search, or clear the filters.'
                 : canUpload
-                  ? 'Drop files anywhere on this page, or choose them from your computer.'
+                  ? 'Drop files or folders anywhere on this page, or choose files from your computer.'
                   : 'People who can upload will add files here.'}
         </EmptyState>
     );

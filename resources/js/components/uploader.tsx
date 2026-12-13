@@ -21,9 +21,14 @@ interface QueuedFile {
 const PARALLEL_UPLOADS = 3;
 let nextId = 0;
 
+export interface UploadPickers {
+    chooseFiles: () => void;
+    chooseFolder: () => void;
+}
+
 /**
- * Lets editors drop files anywhere inside `children`, uploading them a few at a time. A dropped
- * directory becomes a folder of the same name, with its subdirectories.
+ * Lets editors drop files anywhere inside `children`, or choose them, uploading them a few at a
+ * time. A dropped or chosen directory becomes a folder of the same name, with its subdirectories.
  */
 export function UploadZone({
     folderId,
@@ -34,11 +39,12 @@ export function UploadZone({
     folderId: number | null;
     maxUploadMb: number;
     enabled: boolean;
-    children: (open: () => void) => ReactNode;
+    children: (pickers: UploadPickers) => ReactNode;
 }) {
     const [queue, setQueue] = useState<QueuedFile[]>([]);
     const [dragging, setDragging] = useState(false);
     const input = useRef<HTMLInputElement>(null);
+    const folderInput = useRef<HTMLInputElement | null>(null);
     const depth = useRef(0);
 
     const add = useCallback(
@@ -57,10 +63,10 @@ export function UploadZone({
         [maxUploadMb],
     );
 
-    const addDirectories = useCallback(
-        async (entries: FileSystemEntry[]) => {
+    const addTree = useCallback(
+        async (read: () => Tree | Promise<Tree>) => {
             try {
-                const { files, directories } = await readTree(entries);
+                const { files, directories } = await read();
                 if (directories.length === 0) return;
                 const ids = await postJson<Record<string, number>>('/folder-paths', {
                     parent_id: folderId,
@@ -113,7 +119,7 @@ export function UploadZone({
         }
     }, [active, finished]);
 
-    if (!enabled) return <>{children(() => {})}</>;
+    if (!enabled) return <>{children({ chooseFiles: () => {}, chooseFolder: () => {} })}</>;
 
     return (
         <div
@@ -138,7 +144,7 @@ export function UploadZone({
                 setDragging(false);
                 const entries = Array.from(event.dataTransfer.items, (item) => item.webkitGetAsEntry());
                 if (entries.some((entry) => entry?.isDirectory)) {
-                    void addDirectories(entries.filter((entry) => entry !== null));
+                    void addTree(() => readTree(entries.filter((entry) => entry !== null)));
                 } else {
                     add(Array.from(event.dataTransfer.files, (file) => ({ file, folderId })));
                 }
@@ -154,7 +160,24 @@ export function UploadZone({
                     event.target.value = '';
                 }}
             />
-            {children(() => input.current?.click())}
+            <input
+                ref={(element) => {
+                    folderInput.current = element;
+                    if (element) element.webkitdirectory = true;
+                }}
+                type="file"
+                multiple
+                className="hidden"
+                onChange={(event) => {
+                    const files = event.target.files;
+                    if (files) void addTree(() => treeOf(files));
+                    event.target.value = '';
+                }}
+            />
+            {children({
+                chooseFiles: () => input.current?.click(),
+                chooseFolder: () => folderInput.current?.click(),
+            })}
 
             {dragging && (
                 <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-xl border-2 border-primary bg-brand-subtle/85 shadow-glow backdrop-blur-sm">
@@ -203,6 +226,21 @@ async function readTree(entries: FileSystemEntry[], directory = ''): Promise<Tre
     );
 
     return { files: parts.flatMap((part) => part.files), directories: parts.flatMap((part) => part.directories) };
+}
+
+/** The files a directory picker chose, laid out by the path each one has inside the directory. */
+function treeOf(chosen: FileList): Tree {
+    const files: Tree['files'] = [];
+    const directories = new Set<string>();
+    for (const file of chosen) {
+        const names = file.webkitRelativePath.split('/');
+        if (names.some((name) => name.startsWith('.'))) continue;
+        const directory = names.slice(0, -1);
+        directory.forEach((_, index) => directories.add(directory.slice(0, index + 1).join('/')));
+        files.push({ file, directory: directory.join('/') });
+    }
+
+    return { files, directories: [...directories] };
 }
 
 /** Browsers list a directory in batches, the last one empty. */

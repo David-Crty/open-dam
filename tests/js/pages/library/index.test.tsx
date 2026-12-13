@@ -345,6 +345,31 @@ describe('library', () => {
         expect(reload).toHaveBeenCalledWith({ only: ['folders', 'tree'] });
     });
 
+    it('uploads a chosen directory into folders from the menu beside Upload', async () => {
+        const request = fakeHttp((config) =>
+            config.url === '/folder-paths'
+                ? { body: { Shoot: 10, 'Shoot/Raw': 11 } }
+                : { status: 201, body: { id: 99 } },
+        );
+        const { user } = render();
+        const chosen = ['Shoot/cover.png', 'Shoot/.DS_Store', 'Shoot/Raw/take-1.png'].map((path) => {
+            const file = new File(['x'], path.split('/').at(-1)!, { type: 'image/png' });
+            Object.defineProperty(file, 'webkitRelativePath', { value: path });
+            return file;
+        });
+
+        await user.click(screen.getByRole('button', { name: 'More ways to upload' }));
+        expect(screen.getByRole('menuitem', { name: 'Files' })).toBeInTheDocument();
+        await user.click(screen.getByRole('menuitem', { name: 'Folder' }));
+        await user.upload(document.querySelectorAll<HTMLInputElement>('input[type="file"]')[1]!, chosen);
+        await waitFor(() => expect(request).toHaveBeenCalledTimes(3));
+        await settleHttp();
+
+        const [layout, ...uploads] = sentRequests(request);
+        expect(layout!.json).toEqual({ parent_id: null, paths: ['Shoot', 'Shoot/Raw'] });
+        expect(uploads.map(({ json }) => (json as FormData).get('folder_id'))).toEqual(['10', '11']);
+    });
+
     it('says why a dropped directory could not become a folder', async () => {
         fakeHttp(() => ({ status: 403, body: { message: 'This action is unauthorized.' } }));
         render();
